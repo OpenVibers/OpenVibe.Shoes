@@ -526,6 +526,12 @@ function createCatalogue(s, { staleHours = 48, sharing = null } = {}) {
         return out;
     }
 
+    /** A watch deleted on OpenVibe.Watch: Shoes' copy goes too, with its share row (12-09, Codex's walk). */
+    async function forgetWatch(id) {
+        await db.exec('DELETE FROM shoe_watches WHERE id = $1', [String(id)]);
+        if (sharing) await sharing.forget(id).catch(() => {});
+    }
+
     /** A person's watches, newest first. */
     async function listWatches(subject) {
         const rows = await db.many(
@@ -602,7 +608,7 @@ function createCatalogue(s, { staleHours = 48, sharing = null } = {}) {
 
     return {
         ensureModel, upsertOffer, writeSnapshot, listShoes, countShoes, facets, modelBySlug, modelById, offersOf, history,
-        curve, listDrops, dropById, dropsForModel, upsertDrop, addFact, factsOf, createWatch, watchById, viewWatch, mustViewWatch, listWatches, priceFor,
+        curve, listDrops, dropById, dropsForModel, upsertDrop, addFact, factsOf, createWatch, watchById, viewWatch, mustViewWatch, listWatches, forgetWatch, priceFor,
         startJobRun, finishJobRun, lastJobRuns, counts, wireOffer, wireModel, wireDrop, wireWatch,
     };
 }

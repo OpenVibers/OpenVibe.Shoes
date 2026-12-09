@@ -153,6 +153,19 @@ const { assert, equal } = require('./helpers/check');
             assert(out.text.includes('Sign in to see your watches'), 'signed out');
         });
 
+        await check('GET /watches: an alert deleted on OpenVibe.Watch leaves the list (12-09)', async () => {
+            const mine = (await t.get('/api/v1/me/watches', { as: user })).json().watches;
+            const link = mine.find((w) => w.kind === 'link' && w.source_url === 'https://www.ebay.com/itm/999');
+            assert(link && link.remote_id, 'the link watch has its Watch id');
+            t.upstreams.state.goneWatches = new Set([link.remote_id]);
+            const res = await t.get('/watches', { as: user });
+            equal(res.status, 200);
+            assert(!res.text.includes('https://www.ebay.com/itm/999'), 'gone from the list');
+            const after = (await t.get('/api/v1/me/watches', { as: user })).json().watches;
+            assert(!after.some((w) => w.id === link.id), 'and from Shoes');
+            t.upstreams.state.goneWatches = new Set();
+        });
+
         await check('GET /developers: the routes, sources and examples', async () => {
             const res = await t.get('/developers');
             equal(res.status, 200);

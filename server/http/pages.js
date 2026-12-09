@@ -258,7 +258,17 @@ function createPageRoutes(ctx) {
     });
 
     r.get('/watches', async (req, res) => {
-        const list = signedIn(req) ? await catalogue.listWatches(req.viewer.subject) : [];
+        let list = signedIn(req) ? await catalogue.listWatches(req.viewer.subject) : [];
+        // An alert deleted on OpenVibe.Watch leaves this list too (12-09, Codex's walk: it stayed "active"): ask Watch about
+        // the active ones (at most 20, in parallel, 3 s each) as the person; a 404 there removes Shoes' copy. No answer changes nothing.
+        if (signedIn(req) && req.viewer.token && upstreams.watchExists) {
+            const active = list.filter((w) => w.status === 'active' && w.remote_id).slice(0, 20);
+            const gone = (await Promise.all(active.map(async (w) => ((await upstreams.watchExists(w.remote_id, { token: req.viewer.token })) === false ? w.id : null)))).filter(Boolean);
+            if (gone.length) {
+                await Promise.all(gone.map((id) => catalogue.forgetWatch(id)));
+                list = await catalogue.listWatches(req.viewer.subject);
+            }
+        }
         const defaultAudience = signedIn(req) && ctx.sharing ? await ctx.sharing.defaultOf(req.viewer.subject).catch(() => 'private') : 'private';
         return page(req, res, {
             title: 'Your watches',

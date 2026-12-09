@@ -188,6 +188,27 @@ function createUpstreams({ config, fetchImpl = globalThis.fetch, log = console, 
         }
     }
 
+    /**
+     * Whether a watch still exists on OpenVibe.Watch, asked as the person (12-09, Codex's walk: a watch deleted on Watch
+     * stayed "active" in Shoes). true; false (Watch answers 404: deleted there); null (no token, or no answer).
+     */
+    async function watchExists(id, { token } = {}) {
+        if (!token || !/^wch_[0-9A-HJKMNP-TV-Z]{26}$/.test(String(id || ''))) return null;
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 3000);
+        try {
+            const res = await fetchImpl(`${config.watch.internalUrl.replace(/\/+$/, '')}/api/v1/watches/${encodeURIComponent(id)}`, {
+                headers: { accept: 'application/json', authorization: `Bearer ${token}` }, signal: ctrl.signal,
+            });
+            if (res.status === 404) return false;
+            return res.ok ? true : null;
+        } catch {
+            return null;
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
     // ── OpenVibe.Today ──────────────────────────────────────
     /** Put a drop on a person's Today agenda. The person's own Network token is the Bearer. */
     async function createTodayEvent(body, { token } = {}) {
@@ -232,7 +253,7 @@ function createUpstreams({ config, fetchImpl = globalThis.fetch, log = console, 
 
     return {
         request, dealsOffers, sleep, dealsStoreOffers, dealsProduct, ebayShoes, ebayConfigured, releaseCalendar,
-        createWatch, createTodayEvent, checkPastedUrl, UpstreamError,
+        createWatch, watchExists, createTodayEvent, checkPastedUrl, UpstreamError,
     };
 }
 
