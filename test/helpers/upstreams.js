@@ -159,6 +159,9 @@ async function startUpstreams() {
             return json(201, { watch: { id: `wch_${String(state.watchRequests.length).padStart(26, '0')}`, ...body } });
         }
         if (p === '/api/v1/watches' && req.method === 'GET') return json(200, { watches: [] });
+        // One watch, as its owner reads it: deleted on Watch (state.goneWatches) answers 404.
+        const one = p.match(/^\/api\/v1\/watches\/(wch_[0-9A-Z]{26})$/);
+        if (one && req.method === 'GET') return (state.goneWatches || new Set()).has(one[1]) ? json(404, { error: 'watch.not_found' }) : json(200, { watch: { id: one[1] } });
         if (p === '/api/v1/events' && req.method === 'POST') {
             let body = {};
             try { body = JSON.parse(raw || '{}'); } catch { body = {}; }
