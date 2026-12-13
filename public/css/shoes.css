@@ -25,7 +25,7 @@
 .sh-btn svg { width: 18px; height: 18px; }
 .sh-btn-quiet { background: transparent; color: var(--room-strong, var(--text-primary)); }
 .sh-btn:hover { filter: brightness(1.06); }
-.sh-search { display: grid; grid-template-columns: minmax(200px, 2fr) repeat(5, minmax(110px, 1fr)) auto; gap: 10px; align-items: end; padding: 14px; margin: 0 0 20px; border: 1px solid var(--border, rgba(255,255,255,.1)); border-radius: 14px; background: var(--bg-secondary, #101828); }
+.sh-search { display: grid; grid-template-columns: minmax(200px, 2fr) repeat(4, minmax(110px, 1fr)) minmax(170px, 1.3fr) auto; gap: 10px; align-items: end; padding: 14px; margin: 0 0 20px; border: 1px solid var(--border, rgba(255,255,255,.1)); border-radius: 14px; background: var(--bg-secondary, #101828); }
 .sh-search label { display: grid; gap: 5px; font-size: 12.5px; font-weight: 700; color: var(--text-secondary, #96a7c2); }
 .sh-search input, .sh-search select { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid var(--border, rgba(255,255,255,.14)); border-radius: 9px; background: var(--bg-primary, #0a0f1c); color: var(--text-primary, #e6edf7); font: inherit; }
 .sh-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
@@ -139,3 +139,14 @@
 .sh-home-categories{max-width:1180px;margin:12px auto 28px;padding:0 16px}.sh-home-categories h2{margin:8px 0 12px;font-size:clamp(20px,3vw,28px)}.sh-home-categories>div{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}.sh-home-categories>div>a{position:relative;display:grid;align-content:center;gap:5px;min-height:78px;padding:12px 34px 12px 14px;border:1px solid var(--border,rgba(255,255,255,.12));border-radius:15px;background:var(--bg-secondary,#111827);color:var(--text-primary,#eef2fb);text-decoration:none}.sh-home-categories>div>a:hover{border-color:var(--room-accent,#ff7e76);transform:translateY(-1px)}.sh-home-categories b{font-size:15px}.sh-home-categories span{font-size:12px;line-height:1.35;color:var(--text-secondary,#9aa8bd)}.sh-home-categories i{position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:20px;font-style:normal;color:var(--room-accent,#ff7e76)}.sh-home-categories>p{margin:12px 0}.sh-home-categories>p>a{display:inline-flex;align-items:center;min-height:44px;padding:0 10px;color:var(--room-accent,#ff7e76)}.sh-ruler-calibration{stroke:var(--room-accent,#ff7e76)!important;stroke-width:4!important}@media(max-width:760px){.sh-home-categories>div{grid-template-columns:repeat(2,minmax(0,1fr))}.sh-home-categories>div>a{min-height:74px}.sh-home-categories>div>a span{font-size:12px}}
 /* Design rule 201: the intro is one line on a computer, at most two on a phone. */
 /* Intros are never clamped on a phone: they wrap (design rule never-hide-content; UI notes 274 and 153, 12-09). */
+
+/* 12-13 (Codex's notes #719/#720 at 390 and 1280 px): Sort's column is wide enough for "Recently checked" (above), and
+   the watch defaults form lays out its field, its choice and Save: the select takes the line, the choice is a row of
+   its own with its words beside the box (it was an 18 px box stranded at the far right), Save at the end. */
+.sh-form-inline { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 0 0 16px; }
+.sh-form-inline .sh-field { display: grid; gap: 5px; flex: 1 1 240px; min-width: 0; font-size: 12.5px; font-weight: 700; color: var(--text-secondary, #96a7c2); }
+.sh-form-inline .sh-field select { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--border, rgba(255,255,255,.14)); border-radius: 9px; background: var(--bg-primary, #0a0f1c); color: var(--text-primary, #e6edf7); font: inherit; }
+.sh-check { display: flex; align-items: center; gap: 10px; flex: 1 1 100%; min-height: 44px; cursor: pointer; color: var(--text-primary, #e6edf7); }
+.sh-check input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent, #3b82f6); }
+.sh-form-inline .sh-btn { min-height: 44px; }
+
