@@ -151,9 +151,10 @@ function createPageRoutes(ctx) {
             catalogue.dropsForModel(model),
         ]);
         // The title leads with the fresh price, as the page does (UI note #1424).
-        const { low } = views.leadPrices(offers);
+        const { low, lowKnown } = views.leadPrices(offers);
         return page(req, res, {
-            title: `${model.brand} ${model.model}${low != null ? `: ${views.money(low)} all-in` : ''}`,
+            // "all-in" only when the store states its shipping (UI note #1470: $130.00 all-in with shipping not stated).
+            title: `${model.brand} ${model.model}${low != null ? `: ${views.money(low)} ${lowKnown ? 'all-in' : 'plus shipping'}` : ''}`,
             description: `${model.brand} ${model.model}: every store's all-in price, Shoes' own price history, the size-price curve${facts.length ? ' and cited specs' : ''}.`,
             body: views.shoe({ model, offers, history, curve, facts, drops: releases, signedIn: Boolean(signedIn(req)) }),
             active: '/shoes',
