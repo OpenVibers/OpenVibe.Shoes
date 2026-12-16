@@ -1,0 +1,13 @@
+'use strict';
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'shoes.css'), 'utf8');
+const views = fs.readFileSync(path.join(__dirname, '..', 'server', 'views', 'index.js'), 'utf8');
+const pages = fs.readFileSync(path.join(__dirname, '..', 'server', 'http', 'pages.js'), 'utf8');
+assert.ok(css.includes('.sh-exp a.sh-btn{color:var(--on-accent-strong,#0b0d10)}'), 'the experiment button keeps its dark on-accent ink');
+assert.ok(views.includes('Set a price alert</h2>'), 'the price-watch heading no longer shows $X');
+assert.ok(views.includes("Tracking saves the link to an OpenVibe account."), 'the guest track form says a sign-in is needed');
+assert.ok(views.includes("label: signedIn ? 'Track a link' : 'Sign in to track a link'"), 'the guest track CTA asks to sign in');
+assert.ok(pages.includes('signedIn: signedIn(req)'), 'the home view knows whether the visitor is signed in');
+console.log('ui-notes-targets: Shoes contrast, guest tracking cue and price-alert heading are fixed');
