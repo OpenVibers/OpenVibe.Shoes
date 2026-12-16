@@ -150,7 +150,8 @@ function createPageRoutes(ctx) {
             catalogue.factsOf(model.id),
             catalogue.dropsForModel(model),
         ]);
-        const low = offers.map((o) => o.all_in).filter((p) => p != null).sort((a, b) => a - b)[0];
+        // The title leads with the fresh price, as the page does (UI note #1424).
+        const { low } = views.leadPrices(offers);
         return page(req, res, {
             title: `${model.brand} ${model.model}${low != null ? `: ${views.money(low)} all-in` : ''}`,
             description: `${model.brand} ${model.model}: every store's all-in price, Shoes' own price history, the size-price curve${facts.length ? ' and cited specs' : ''}.`,
