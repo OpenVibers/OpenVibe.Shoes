@@ -80,7 +80,7 @@ const { assert, equal } = require('./helpers/check');
         await check('GET /shoe/:slug signed in: the price-watch form', async () => {
             const res = await t.get('/shoe/nike-air-max-90', { as: user });
             equal(res.status, 200);
-            assert(res.text.includes('Tell me when this drops below $X at my size'), 'the form');
+            assert(res.text.includes('Set a price alert'), 'the form');
             assert(res.text.includes('name="threshold"'), 'the price input');
         });
 

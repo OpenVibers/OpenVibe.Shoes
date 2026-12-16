@@ -162,8 +162,8 @@ function factsSection(facts) {
 }
 
 function watchForm({ model, sizes, signedIn, next, priced = true }) {
-    if (!signedIn) return `<div class="sh-watch"><h2 class="ovk-titled">${sectionIcon('coin')}Tell me when this drops below $X</h2><p>A price watch needs a person. ${link(`/auth/login?next=${encodeURIComponent(next)}`, 'Sign in with OpenVibe')} and the watch goes to OpenVibe.Watch.</p></div>`;
-    return `<form class="sh-watch" method="post" action="/shoe/${encodeURIComponent(model.slug)}/watch"><h2 class="ovk-titled">${sectionIcon('calendar')}Tell me when this drops below $X at my size</h2>`
+    if (!signedIn) return `<div class="sh-watch"><h2 class="ovk-titled">${sectionIcon('coin')}Set a price alert</h2><p>A price watch needs a person. ${link(`/auth/login?next=${encodeURIComponent(next)}`, 'Sign in with OpenVibe')} and the watch goes to OpenVibe.Watch.</p></div>`;
+    return `<form class="sh-watch" method="post" action="/shoe/${encodeURIComponent(model.slug)}/watch"><h2 class="ovk-titled">${sectionIcon('calendar')}Set a price alert</h2>`
         // No price yet: the watch waits for the first one (12-16, UI note #1376: the same form as a priced shoe, nothing saying so).
         + (priced ? `<p>Watch the all-in price. Shoes hands the watch to OpenVibe.Watch, which carries the alert to your notifications.</p>`
             : `<p>No store has a price for this shoe yet. The watch waits for the first one and tells you when a price comes in below yours; OpenVibe.Watch carries the alert to your notifications.</p>`)
@@ -199,7 +199,7 @@ ${tag('Store A', '$129', 1, false)}${tag('Store B', '$112', 2, false)}${tag('Sto
 </div>`;
 }
 
-function home({ facets = {}, dropping = [], dropsToday = [], popular = [], curveModel = null, curve = null, sceneDrop = null, jobs = [], now = Date.now() } = {}) {
+function home({ facets = {}, dropping = [], dropsToday = [], popular = [], curveModel = null, curve = null, sceneDrop = null, jobs = [], now = Date.now(), signedIn = false } = {}) {
     const brands = (facets.brands || []).slice(0, 5);
     const priceDrops = dropsToday.filter((m) => m.drop_amount).slice(0, 8);
     const popularRails = popular.slice(0, 8);
@@ -225,8 +225,8 @@ function home({ facets = {}, dropping = [], dropsToday = [], popular = [], curve
         {
             title: 'Paste a link, keep the price',
             text: 'A store, eBay or a Facebook Marketplace listing: paste the link and Shoes makes it a Watch. Marketplace has no public listings API and its terms forbid scraping, so Shoes never reads it itself; OpenVibe.Watch applies its own fetch rules.',
-            html: `<form class="sh-scene-track" method="post" action="/track"><label for="sh-track-url">A listing link</label><div><input id="sh-track-url" type="url" name="url" placeholder="https://www.ebay.com/itm/…" required maxlength="2000"><button class="sh-btn" type="submit">${icon('link')} Track it</button></div><small>No Marketplace scraping, ever. The watch holds the link and what Watch may fetch by its own rules.</small></form>`,
-            action: { href: '/track', label: 'Track a link' },
+            html: `${signedIn ? '' : '<p class="sh-scene-signin">Tracking saves the link to an OpenVibe account. <a href="/auth/login?next=%2Ftrack">Sign in</a> first.</p>'}<form class="sh-scene-track" method="post" action="/track"><label for="sh-track-url">A listing link</label><div><input id="sh-track-url" type="url" name="url" placeholder="https://www.ebay.com/itm/…" required maxlength="2000"><button class="sh-btn" type="submit">${icon('link')} Track it</button></div><small>No Marketplace scraping, ever. The watch holds the link and what Watch may fetch by its own rules.</small></form>`,
+            action: { href: signedIn ? '/track' : '/auth/login?next=%2Ftrack', label: signedIn ? 'Track a link' : 'Sign in to track a link' },
         },
     ].filter(Boolean);
 

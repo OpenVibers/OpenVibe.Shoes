@@ -61,7 +61,7 @@ function createPageRoutes(ctx) {
             if (c.points.length) { curveModel = m; curve = c; break; }
         }
         const sceneDrop = dropping[0] || (await catalogue.listDrops({ from: new Date(now).toISOString(), limit: 1 }))[0] || null;
-        const body = views.home({ facets, dropping, dropsToday, popular, curveModel, curve, sceneDrop, jobs, now });
+        const body = views.home({ facets, dropping, dropsToday, popular, curveModel, curve, sceneDrop, jobs, now, signedIn: signedIn(req) });
         return page(req, res, {
             title: null,
             description: 'Open.Shoes: every shoe, every market, the right price. A page per model with every store\'s all-in price, Shoes\' own price history, the size-price curve and a watch for your size.',
