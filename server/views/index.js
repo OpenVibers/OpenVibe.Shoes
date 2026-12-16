@@ -133,11 +133,18 @@ function curveTable(curve) {
         + '</tbody></table></div>';
 }
 
+/** The free-shipping order threshold a store's own title states ("Free shipping on orders over $50"), or null. */
+function freeOver(o) {
+    const m = /free shipping[^$\d]{0,30}(\$\s?\d+(?:\.\d\d)?)/i.exec(String((o && o.title) || ''));
+    return m ? m[1].replace(/\s+/g, '') : null;
+}
+// A price is all-in only when the store stated its shipping (12-16, UI note #1339: an offer read "$30 all-in" with its
+// shipping not stated, while its title said free shipping needs a $50 order).
 function offersTable(offers) {
     if (!offers.length) return '<p class="sh-muted">No live offer yet. The next check may bring one.</p>';
     return `<div class="sh-table-wrap"><table class="sh-table sh-offers"><caption>Every current offer, cheapest all-in first</caption><thead><tr><th scope="col">Store</th><th scope="col">All-in</th><th scope="col">Price</th><th scope="col">Shipping</th><th scope="col">Size</th><th scope="col">Condition</th><th scope="col">Colourway</th><th scope="col">Checked</th><th scope="col">Freshness</th></tr></thead><tbody>`
         + offers.map((o) => `<tr><td><a href="${esc(o.url)}" rel="noopener nofollow">${esc(o.store_name || o.store)}</a><br><small>${esc(o.title)}</small></td>`
-            + `<td><b>${money(o.all_in, o.currency)}</b>${o.drop_from_list ? `<br><small class="sh-good">−${money(o.drop_from_list, o.currency)} from list</small>` : ''}</td>`
+            + `<td><b>${money(o.all_in, o.currency)}</b>${o.shipping_known ? '' : `<br><small class="sh-muted">plus shipping${freeOver(o) ? `; free over ${esc(freeOver(o))}` : ''}</small>`}${o.drop_from_list ? `<br><small class="sh-good">−${money(o.drop_from_list, o.currency)} from list</small>` : ''}</td>`
             + `<td>${money(o.price, o.currency)}</td><td>${o.shipping_known ? money(o.shipping, o.currency) : '<span class="sh-muted">not stated</span>'}</td>`
             + `<td>${o.size ? esc(o.size) : '<span class="sh-muted">not stated</span>'}</td><td>${o.condition ? esc(o.condition) : '<span class="sh-muted">not stated</span>'}</td>`
             + `<td>${o.colourway ? esc(o.colourway) : '<span class="sh-muted">not stated</span>'}</td><td>${esc(checked(o.checked_at))}</td><td>${stale(o)}</td></tr>`).join('')
@@ -355,7 +362,7 @@ function shoe({ model, offers = [], history = [], curve = { points: [], median: 
     const body = `<div class="sh-wrap sh-page">
 
 <div class="sh-shoe-h"><p class="sh-kicker">${esc(model.brand)}</p>${kit.pageHead({ title: `${model.model}`, icon: 'shoe', back: { href: '/shoes', label: 'Shoes' } })}
-<p class="sh-lede">${low == null ? 'No live price yet.' : `From <b>${money(low)}</b>${high != null && high !== low ? ` to ${money(high)}` : ''} all-in at ${stores.length} store${stores.length === 1 ? '' : 's'}.`} ${lastChecked ? esc(checked(lastChecked, now)) : ''}${staleCount ? ` · <span class="sh-stale">${staleCount} stale</span>` : ''}</p>
+<p class="sh-lede">${low == null ? 'No live price yet.' : `From <b>${money(low)}</b>${high != null && high !== low ? ` to ${money(high)}` : ''} ${offers.every((o) => o.all_in == null || o.shipping_known) ? 'all-in' : 'with shipping where the store states it'} at ${stores.length} store${stores.length === 1 ? '' : 's'}.`} ${lastChecked ? esc(checked(lastChecked, now)) : ''}${staleCount ? ` · <span class="sh-stale">${staleCount} stale</span>` : ''}</p>
 <p>${sizes.length ? `${sizes.length} size${sizes.length === 1 ? '' : 's'} priced: ${sizes.slice(0, 12).map(esc).join(', ')}` : 'Sizes not stated by the sources yet.'}</p></div>
 ${watchForm({ model, sizes, signedIn, next: `/shoe/${model.slug}` })}
 <section class="sh-sec" aria-labelledby="sh-prices-h"><h2 id="sh-prices-h" class="ovk-titled">${sectionIcon('coin')}Current prices by store</h2><p class="sh-fine">Every offer is the exact listing the store published, with its shipping when stated. A price older than ${esc(48)} hours is stale; the page never hides it.</p>${offersTable(offers)}</section>
