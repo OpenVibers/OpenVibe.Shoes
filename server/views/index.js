@@ -352,11 +352,25 @@ ${pages > 1 ? `<nav class="sh-page-nav" aria-label="Pages">${page <= 1 ? '<span 
 }
 
 // ── One shoe ────────────────────────────────────────────────
-function shoe({ model, offers = [], history = [], curve = { points: [], median: null }, facts = [], drops: releases = [], signedIn = false, now = Date.now() } = {}) {
-    if (!model) return notFound();
-    const prices = offers.map((o) => o.all_in).filter((p) => p != null);
+/**
+ * The prices a shoe leads with: the fresh ones when any fresh offer has a price, else every price (all stale). A cheaper
+ * stale quote stays as history (12-16, UI note #1424: Air Jordan 1 Low SE led with a stale $110 while the only
+ * fresh quote was $130). → { low, high, allStale, olderLow }
+ */
+function leadPrices(offers = []) {
+    const priced = offers.filter((o) => o.all_in != null);
+    const fresh = priced.filter((o) => !o.stale);
+    const use = fresh.length ? fresh : priced;
+    const prices = use.map((o) => o.all_in);
     const low = prices.length ? Math.min(...prices) : null;
     const high = prices.length ? Math.max(...prices) : null;
+    const staleLows = fresh.length ? priced.filter((o) => o.stale && o.all_in < low).map((o) => o.all_in) : [];
+    return { low, high, allStale: !fresh.length && priced.length > 0, olderLow: staleLows.length ? Math.min(...staleLows) : null };
+}
+
+function shoe({ model, offers = [], history = [], curve = { points: [], median: null }, facts = [], drops: releases = [], signedIn = false, now = Date.now() } = {}) {
+    if (!model) return notFound();
+    const { low, high, allStale, olderLow } = leadPrices(offers);
     const sizes = [...new Set(offers.map((o) => o.size).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
     const colours = [...new Set([...offers.map((o) => o.colourway), ...releases.map((d) => d.colourway)].filter(Boolean))];
     const stores = [...new Set(offers.map((o) => o.store))];
@@ -365,7 +379,7 @@ function shoe({ model, offers = [], history = [], curve = { points: [], median: 
     const body = `<div class="sh-wrap sh-page">
 
 <div class="sh-shoe-h"><p class="sh-kicker">${esc(model.brand)}</p>${kit.pageHead({ title: `${model.model}`, icon: 'shoe', back: { href: '/shoes', label: 'Shoes' } })}
-<p class="sh-lede">${low == null ? 'No live price yet.' : `From <b>${money(low)}</b>${high != null && high !== low ? ` to ${money(high)}` : ''} ${offers.every((o) => o.all_in == null || o.shipping_known) ? 'all-in' : 'with shipping where the store states it'} at ${stores.length} store${stores.length === 1 ? '' : 's'}.`} ${lastChecked ? esc(checked(lastChecked, now)) : ''}${staleCount ? ` · <span class="sh-stale">${staleCount} stale</span>` : ''}</p>
+<p class="sh-lede">${low == null ? 'No live price yet.' : `From <b>${money(low)}</b>${high != null && high !== low ? ` to ${money(high)}` : ''} ${offers.every((o) => o.all_in == null || o.shipping_known) ? 'all-in' : 'with shipping where the store states it'} at ${stores.length} store${stores.length === 1 ? '' : 's'}.${allStale ? ' Every price is stale: none was checked in the last 48 hours.' : olderLow != null ? ` An older quote of ${money(olderLow)} is in the table below, marked stale.` : ''}`} ${lastChecked ? esc(checked(lastChecked, now)) : ''}${staleCount ? ` · <span class="sh-stale">${staleCount} stale</span>` : ''}</p>
 <p>${sizes.length ? `${sizes.length} size${sizes.length === 1 ? '' : 's'} priced: ${sizes.slice(0, 12).map(esc).join(', ')}` : 'Sizes not stated by the sources yet.'}</p></div>
 ${watchForm({ model, sizes, signedIn, next: `/shoe/${model.slug}`, priced: low != null })}
 <section class="sh-sec" aria-labelledby="sh-prices-h"><h2 id="sh-prices-h" class="ovk-titled">${sectionIcon('coin')}Current prices by store</h2><p class="sh-fine">Every offer is the exact listing the store published, with its shipping when stated. A price older than ${esc(48)} hours is stale; the page never hides it.</p>${offersTable(offers)}</section>
@@ -478,4 +492,4 @@ function notFound() {
     return `<div class="sh-wrap sh-page"><div class="sh-page-h"><p class="sh-kicker">404</p>${kit.pageHead({ title: `No such page`, icon: 'shoe', back: { href: '/', label: 'Home' } })}<p class="sh-lede">That shoe, drop or page is not here. The catalogue is at <a href="/shoes">/shoes</a>, the drops at <a href="/drops">/drops</a>.</p><p><a class="sh-btn" href="/">Home</a></p></div></div>`;
 }
 
-module.exports = { watchForm, home, shoesIndex, shoe, drops, watches, watchPage, watchGate, track, developers, signIn, notFound, modelCard, dropCard, groupDrops, money, historyChart, curveBars, offersTable, expansionPage };
+module.exports = { leadPrices, watchForm, home, shoesIndex, shoe, drops, watches, watchPage, watchGate, track, developers, signIn, notFound, modelCard, dropCard, groupDrops, money, historyChart, curveBars, offersTable, expansionPage };
