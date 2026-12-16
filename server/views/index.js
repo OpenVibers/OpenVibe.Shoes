@@ -47,7 +47,8 @@ const checked = (iso, now = Date.now()) => {
     if (h < 48) return `checked ${h} h ago`;
     return `checked ${dayShort(iso)} at ${clock(iso)} UTC`;
 };
-const stale = (offer) => (offer.stale ? '<span class="sh-stale">stale</span>' : '<span class="sh-fresh">fresh</span>');
+// Fresh describes the check; an offer with no price says the check is fresh, not a price (12-16, UI note #1376).
+const stale = (offer) => (offer.stale ? '<span class="sh-stale">stale</span>' : offer.all_in == null ? '<span class="sh-fresh">checked recently, no price</span>' : '<span class="sh-fresh">fresh</span>');
 const link = (href, text, cls = '') => `<a${cls ? ` class="${esc(cls)}"` : ''} href="${esc(href)}">${esc(text)}</a>`;
 const sourceLine = (name, url) => (url ? `<a href="${esc(url)}" rel="noopener">${esc(name)}</a>` : esc(name));
 
@@ -160,10 +161,12 @@ function factsSection(facts) {
         }).join('') + '</section>';
 }
 
-function watchForm({ model, sizes, signedIn, next }) {
+function watchForm({ model, sizes, signedIn, next, priced = true }) {
     if (!signedIn) return `<div class="sh-watch"><h2 class="ovk-titled">${sectionIcon('coin')}Tell me when this drops below $X</h2><p>A price watch needs a person. ${link(`/auth/login?next=${encodeURIComponent(next)}`, 'Sign in with OpenVibe')} and the watch goes to OpenVibe.Watch.</p></div>`;
     return `<form class="sh-watch" method="post" action="/shoe/${encodeURIComponent(model.slug)}/watch"><h2 class="ovk-titled">${sectionIcon('calendar')}Tell me when this drops below $X at my size</h2>`
-        + `<p>Watch the all-in price. Shoes hands the watch to OpenVibe.Watch, which carries the alert to your notifications.</p>`
+        // No price yet: the watch waits for the first one (12-16, UI note #1376: the same form as a priced shoe, nothing saying so).
+        + (priced ? `<p>Watch the all-in price. Shoes hands the watch to OpenVibe.Watch, which carries the alert to your notifications.</p>`
+            : `<p>No store has a price for this shoe yet. The watch waits for the first one and tells you when a price comes in below yours; OpenVibe.Watch carries the alert to your notifications.</p>`)
         + `<div class="sh-form-row"><label>Lowest all-in price <input type="number" name="threshold" min="1" max="100000" step="0.01" required placeholder="90"></label>`
         + `<label>Size <select name="size"><option value="">Any size</option>${sizes.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join('')}</select></label>`
         + `<label>Condition <select name="condition"><option value="">Any</option><option value="new">New</option><option value="used">Used</option><option value="deadstock">Deadstock</option></select></label>`
@@ -364,7 +367,7 @@ function shoe({ model, offers = [], history = [], curve = { points: [], median: 
 <div class="sh-shoe-h"><p class="sh-kicker">${esc(model.brand)}</p>${kit.pageHead({ title: `${model.model}`, icon: 'shoe', back: { href: '/shoes', label: 'Shoes' } })}
 <p class="sh-lede">${low == null ? 'No live price yet.' : `From <b>${money(low)}</b>${high != null && high !== low ? ` to ${money(high)}` : ''} ${offers.every((o) => o.all_in == null || o.shipping_known) ? 'all-in' : 'with shipping where the store states it'} at ${stores.length} store${stores.length === 1 ? '' : 's'}.`} ${lastChecked ? esc(checked(lastChecked, now)) : ''}${staleCount ? ` · <span class="sh-stale">${staleCount} stale</span>` : ''}</p>
 <p>${sizes.length ? `${sizes.length} size${sizes.length === 1 ? '' : 's'} priced: ${sizes.slice(0, 12).map(esc).join(', ')}` : 'Sizes not stated by the sources yet.'}</p></div>
-${watchForm({ model, sizes, signedIn, next: `/shoe/${model.slug}` })}
+${watchForm({ model, sizes, signedIn, next: `/shoe/${model.slug}`, priced: low != null })}
 <section class="sh-sec" aria-labelledby="sh-prices-h"><h2 id="sh-prices-h" class="ovk-titled">${sectionIcon('coin')}Current prices by store</h2><p class="sh-fine">Every offer is the exact listing the store published, with its shipping when stated. A price older than ${esc(48)} hours is stale; the page never hides it.</p>${offersTable(offers)}</section>
 <section class="sh-sec" aria-labelledby="sh-history-h"><h2 id="sh-history-h" class="ovk-titled">${sectionIcon('coin')}Price history</h2><p class="sh-fine">One snapshot per offer per day, taken from Shoes' own checks. The line is the lowest all-in price of each day.</p>${historyChart(history)}</section>
 <section class="sh-sec" aria-labelledby="sh-curve-h"><h2 id="sh-curve-h" class="ovk-titled">${sectionIcon('coin')}Size-price curve</h2>${curveTable(curve)}</section>
@@ -475,4 +478,4 @@ function notFound() {
     return `<div class="sh-wrap sh-page"><div class="sh-page-h"><p class="sh-kicker">404</p>${kit.pageHead({ title: `No such page`, icon: 'shoe', back: { href: '/', label: 'Home' } })}<p class="sh-lede">That shoe, drop or page is not here. The catalogue is at <a href="/shoes">/shoes</a>, the drops at <a href="/drops">/drops</a>.</p><p><a class="sh-btn" href="/">Home</a></p></div></div>`;
 }
 
-module.exports = { home, shoesIndex, shoe, drops, watches, watchPage, watchGate, track, developers, signIn, notFound, modelCard, dropCard, groupDrops, money, historyChart, curveBars, offersTable, expansionPage };
+module.exports = { watchForm, home, shoesIndex, shoe, drops, watches, watchPage, watchGate, track, developers, signIn, notFound, modelCard, dropCard, groupDrops, money, historyChart, curveBars, offersTable, expansionPage };
