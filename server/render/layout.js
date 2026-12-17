@@ -58,7 +58,7 @@ function layout(o) {
         apiBase: NETWORK_URL,
         links: NAV.map((l) => ({ ...l, active: l.href === active || (l.href !== '/' && pathNow.startsWith(`${l.href}/`)) })),
         appBar: [
-            { label: 'Shoes', href: '/shoes', icon: 'search' },
+            { label: 'Shoes', href: '/shoes', icon: 'search', ...(pathNow === '/' ? { active: true } : {}) },
             { label: 'Drops', href: '/drops', icon: 'clock' },
             { label: 'Watches', href: '/watches', icon: 'bell' },
         ],
