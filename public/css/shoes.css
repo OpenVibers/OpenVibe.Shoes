@@ -150,3 +150,7 @@
 .sh-check input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent, #3b82f6); }
 .sh-form-inline .sh-btn { min-height: 44px; }
 
+
+/* Task 102 (12-16): Home query and brand chips show keyboard focus (#1208, #1209, #1902, #2226). */
+#sc-room-q:focus-visible { outline: 2px solid var(--room-accent, #ff7e76); outline-offset: 2px; }
+.sh-wrap .sc-room-chips a:focus-visible { outline: 2px solid var(--room-accent, #ff7e76); outline-offset: 2px; }
