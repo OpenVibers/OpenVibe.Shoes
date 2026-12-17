@@ -8,6 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const seo = require('openvibe-shared/seo');
+const parse = require('../domain/parse');
 const cache = require('openvibe-shared/cache-policy');
 const { asyncRouter } = require('./router');
 
@@ -68,6 +69,7 @@ function publicPages(models = []) {
         { path: '/developers', changefreq: 'weekly', priority: 0.6, title: 'The Shoes API', text: 'The open JSON API for shoes, offers, history, curves, drops and watches, and the OpenAPI document.' },
     ];
     for (const m of models) {
+        if (!parse.isShoe(m.brand, m.model)) continue;
         pages.push({
             path: `/shoe/${m.slug}`, changefreq: 'daily', priority: 0.8,
             title: `${m.brand} ${m.model}`, text: `${m.brand} ${m.model}: ${m.offer_count} offer${m.offer_count === 1 ? '' : 's'}${m.price_min != null ? `, from $${Number(m.price_min).toFixed(2)} all-in` : ''}.`,
