@@ -115,10 +115,13 @@ function brandOf(title, brandHint) {
     return null;
 }
 
-/** Whether a listing is footwear: a footwear word, or a model only a shoe has. */
+/** Apparel words that never make a footwear listing, even beside a shoe model name. */
+const APPAREL = /\b(?:jersey|jerseys|shirt|shirts|t-?shirt|tee|tees|hoodie|hoodies|sweatshirt|shorts|pants|jacket|jackets|cap|caps|hat|hats|socks?)\b/i;
+
+/** Whether a listing is footwear: a footwear word, or a model only a shoe has, and never apparel. */
 function isShoe(...titles) {
     const t = titles.filter(Boolean).join(' ');
-    return FOOTWEAR.test(t) || SHOE_MODELS.test(t);
+    return !APPAREL.test(t) && (FOOTWEAR.test(t) || SHOE_MODELS.test(t));
 }
 
 /** A colourway named by the source, or quoted in the title ("Air Max 90 \"Medium Olive\""). */

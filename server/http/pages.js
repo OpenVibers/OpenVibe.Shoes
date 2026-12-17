@@ -142,7 +142,7 @@ function createPageRoutes(ctx) {
 
     r.get('/shoe/:slug', async (req, res) => {
         const model = await catalogue.modelBySlug(String(req.params.slug || '').slice(0, 80));
-        if (!model) return page(req, res, { title: 'Not found', body: views.notFound(), active: '/shoes' }, 404);
+        if (!model || !require('../domain/parse').isShoe(model.brand, model.model)) return page(req, res, { title: 'Not found', body: views.notFound(), active: '/shoes' }, 404);
         const [offers, history, curve, facts, releases] = await Promise.all([
             catalogue.offersOf(model.id),
             catalogue.history(model.id, { days: 90 }),
