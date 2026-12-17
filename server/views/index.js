@@ -110,11 +110,11 @@ function historyChart(points) {
     const y = (p) => h - pad - ((p - lo) / span) * (h - pad * 2);
     const line = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.price).toFixed(1)}`).join(' ');
     const dots = points.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p.price).toFixed(1)}" r="3"><title>${esc(`${p.day}: ${money(p.price)}`)}</title></circle>`).join('');
-    return `<figure class="sh-chart"><svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Lowest all-in price by day, ${esc(points[0].day)} to ${esc(points[points.length - 1].day)}">`
+    return `<figure class="sh-chart"><svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Lowest listed price by day, ${esc(points[0].day)} to ${esc(points[points.length - 1].day)}">`
         + `<line class="sh-chart-axis" x1="${pad}" y1="${h - pad}" x2="${w - pad}" y2="${h - pad}"></line>`
         + `<line class="sh-chart-axis" x1="${pad}" y1="${pad}" x2="${pad}" y2="${h - pad}"></line>`
         + `<path class="sh-chart-line" d="${line}" fill="none"></path>${dots}</svg>`
-        + `<figcaption><span>Lowest all-in price by day</span><b>${money(points[points.length - 1].price)}</b><small>${esc(points[0].day)} to ${esc(points[points.length - 1].day)} · ${points.length} day${points.length === 1 ? '' : 's'} of Shoes' own snapshots</small></figcaption></figure>`;
+        + `<figcaption><span>Lowest listed price by day</span><b>${money(points[points.length - 1].price)}</b><small>${esc(points[0].day)} to ${esc(points[points.length - 1].day)} · ${points.length} day${points.length === 1 ? '' : 's'} of Shoes' own snapshots</small></figcaption></figure>`;
 }
 
 /** The size-price curve as bars (real points only). */
@@ -385,7 +385,7 @@ function shoe({ model, offers = [], history = [], curve = { points: [], median: 
 <p>${sizes.length ? `${sizes.length} size${sizes.length === 1 ? '' : 's'} priced: ${sizes.slice(0, 12).map(esc).join(', ')}` : 'Sizes not stated by the sources yet.'}</p></div>
 ${watchForm({ model, sizes, signedIn, next: `/shoe/${model.slug}`, priced: low != null })}
 <section class="sh-sec" aria-labelledby="sh-prices-h"><h2 id="sh-prices-h" class="ovk-titled">${sectionIcon('coin')}Current prices by store</h2><p class="sh-fine">Every offer is the exact listing the store published, with its shipping when stated. A price older than ${esc(48)} hours is stale; the page never hides it.</p>${offersTable(offers)}</section>
-<section class="sh-sec" aria-labelledby="sh-history-h"><h2 id="sh-history-h" class="ovk-titled">${sectionIcon('coin')}Price history</h2><p class="sh-fine">One snapshot per offer per day, taken from Shoes' own checks. The line is the lowest all-in price of each day.</p>${historyChart(history)}</section>
+<section class="sh-sec" aria-labelledby="sh-history-h"><h2 id="sh-history-h" class="ovk-titled">${sectionIcon('coin')}Price history</h2><p class="sh-fine">One snapshot per offer per day, taken from Shoes' own checks. The line is the lowest listed price of each day (shipping extra unless the store states it).</p>${historyChart(history)}</section>
 <section class="sh-sec" aria-labelledby="sh-curve-h"><h2 id="sh-curve-h" class="ovk-titled">${sectionIcon('coin')}Size-price curve</h2>${curveTable(curve)}</section>
 <section class="sh-sec" aria-labelledby="sh-colours-h"><h2 id="sh-colours-h" class="ovk-titled">${sectionIcon('shoe')}Colourways</h2>${colours.length ? `<ul data-ovk-scroll="drift" class="sh-chips">${colours.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : '<p class="sh-muted">Not known yet: no offer names a colourway.</p>'}</section>
 ${releases.length ? `<section class="sh-sec" aria-labelledby="sh-releases-h"><h2 id="sh-releases-h" class="ovk-titled">${sectionIcon('calendar')}Release dates</h2><p class="sh-fine">From the brand's or the store's own release page, cited. Shoes never enters a raffle.</p><ul class="sh-list">${releases.map((d) => `<li><b>${esc(dayLong(d.release_at))}</b> · ${esc(d.colourway || 'colourway not stated')}${d.price != null ? ` · ${money(d.price, d.currency)}` : ''}${d.sizes.length ? ` · sizes ${d.sizes.slice(0, 12).map(esc).join(', ')}` : ''} · ${sourceLine(d.source_name, d.source_url)}${signedIn ? ` · <a href="/drops#drop-${encodeURIComponent(d.id)}">Remind me</a>` : ''}</li>`).join('')}</ul></section>` : ''}
