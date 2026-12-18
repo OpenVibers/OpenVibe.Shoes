@@ -171,7 +171,7 @@ section says so plainly when no store has cut a price yet.
 
 <!-- versions:start -->
 - openvibe-contracts: v0.467.0
-- openvibe-sdk: v0.216.0
-- openvibe-shared: v4.462.0
-- openvibe-publishing: v1.7.0
+- openvibe-sdk: v0.219.0
+- openvibe-shared: v4.464.0
+- openvibe-publishing: v1.10.1
 <!-- versions:end -->
