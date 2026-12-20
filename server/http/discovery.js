@@ -14,7 +14,9 @@ const { asyncRouter } = require('./router');
 
 const SITE_NAME = 'Open.Shoes';
 const HOST = 'open.shoes';
-const DESCRIPTION = 'Open.Shoes is every shoe, every market, the right price: one page per model with every store\'s all-in price, a price history from Shoes\' own daily snapshots, the size-price curve and a watch for your size.';
+// The one home summary: JSON-LD, both llms summaries, the served home route
+// and the layout fallback (identical literal there, pinned by test) all serve this.
+const DESCRIPTION = "Every shoe, every market, the right price: a page per model with every store's all-in price, price history, the size-price curve and a watch for your size.";
 const DISALLOW = ['/auth/', '/api/', '/internal', '/metrics', '/watches', '/track'];
 
 function siteUpdated() {
