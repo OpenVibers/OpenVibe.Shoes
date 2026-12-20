@@ -73,10 +73,10 @@ function layout(o) {
     return shell.page({
         name: SITE_NAME,
         lang: 'en',
-        title: o.title || `${SITE_NAME}: ${TAGLINE}`,
+        title: o.title || `Every shoe, every market, the right price · ${SITE_NAME}`,
         titleSuffix: o.title ? ` · ${SITE_NAME}` : '',
         siteName: SITE_NAME,
-        description: o.description || `${SITE_NAME} — ${TAGLINE} Every price is all-in, with its store, the time it was checked and a stale flag.`,
+        description: o.description || 'Every shoe, every market, the right price: a page per model with every store\'s all-in price, price history, the size-price curve and a watch for your size.',
         canonical,
         robots: o.robots || (o.index ? 'index, follow' : 'noindex, follow'),
         jsonLd: (o.jsonLd || []).filter(Boolean),
