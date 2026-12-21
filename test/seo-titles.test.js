@@ -7,9 +7,6 @@
  */
 delete process.env.NODE_USE_ENV_PROXY;
 process.env.NO_PROXY = '127.0.0.1,localhost';
-const { execFile } = require('node:child_process');
-const { promisify } = require('node:util');
-const execFileAsync = promisify(execFile);
 const { boot, check, done } = require('./helpers/boot');
 const { assert, equal } = require('./helpers/check');
 const { renderPage } = require('../server/render/layout');
@@ -52,31 +49,31 @@ const metaOf = (html, name) => decode((html.match(new RegExp(`<meta (?:name|prop
             assert(block, 'llms.txt has a fenced shell block');
             const commands = block[1].split('\n').map((line) => line.trim()).filter((line) => line.startsWith('curl '));
             equal(commands.length, 3, 'three curl recipes');
-            const run = async (command) => {
-                const target = command.replaceAll('https://open.shoes', t.base);
-                const urls = target.match(/https?:\/\/[^\s"'<>|;)]+/g) || [];
-                assert(urls.length > 0, 'recipe has a loopback target');
-                for (const raw of urls) {
-                    const u = new URL(raw);
-                    assert(['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname), `loopback recipe target only: ${raw}`);
-                }
-                return (await execFileAsync('sh', ['-c', target], { encoding: 'utf8', timeout: 20_000, killSignal: 'SIGKILL' })).stdout;
-            };
-            const shoesOut = await run(commands[0]);
-            assert(/^\d+$/.test(shoesOut.trim()), 'shoes search recipe prints a numeric count');
-            const dropsOut = await run(commands[1]);
-            assert(/^\d+$/.test(dropsOut.trim()), 'drops recipe prints a numeric count');
-            // Warm the HTML /shoes cache first, then execute the advertised Markdown recipe: it uses the verified
-            // /shoes.md twin, so cached HTML cannot be returned. The reverse order also keeps the HTML page HTML.
+            equal(commands, [
+                `curl -fsS "https://open.shoes/api/v1/shoes?q=air+max" | jq '.shoes | length'`,
+                `curl -fsS "https://open.shoes/api/v1/drops" | jq '.drops | length'`,
+                `curl -fsS "https://open.shoes/shoes.md" | head -20`,
+            ], 'all three complete printed recipes match exactly');
+
+            // Verify the recipe endpoints with fixed Node HTTP requests (no shell tools required).
+            const shoesRes = await t.get('/api/v1/shoes?q=air+max');
+            equal(shoesRes.status, 200, 'shoes search recipe fetch succeeds');
+            const shoes = JSON.parse(shoesRes.text);
+            assert(Array.isArray(shoes.shoes), 'shoes search recipe returns a shoes list');
+            const dropsRes = await t.get('/api/v1/drops');
+            equal(dropsRes.status, 200, 'drops recipe fetch succeeds');
+            const drops = JSON.parse(dropsRes.text);
+            assert(Array.isArray(drops.drops), 'drops recipe returns a drops list');
+            // Warm the HTML /shoes page first, then read the /shoes.md twin: Markdown with full content in the first
+            // 20 lines and no HTML; reading the twin first also leaves the HTML page HTML.
             const warmHtml = await t.get('/shoes', { headers: { Accept: 'text/html' } });
             equal(warmHtml.status, 200, 'shoes HTML page answers');
             assert(/^text\/html/.test(warmHtml.headers.get('content-type') || ''), 'shoes HTML content type');
-            const markdownOut = await run(commands[2]);
-            assert(/^---\n[\s\S]*title:/.test(markdownOut), 'Markdown recipe returns the Markdown twin after HTML was warmed');
-            assert(!/<\/?(?:html|head|body)\b/i.test(markdownOut), 'Markdown recipe returns no HTML');
             const markdownFirst = await t.get('/shoes.md');
             equal(markdownFirst.status, 200, 'shoes.md answers');
-            assert(/^---\n/.test(markdownFirst.text), 'shoes.md is Markdown');
+            assert(/^---\n[\s\S]*title:/.test(markdownFirst.text), 'Markdown twin returns front matter after HTML was warmed');
+            assert(markdownFirst.text.split('\n').slice(0, 20).join('\n').trim().length > 0, 'Markdown twin has content in the first 20 lines');
+            assert(!/<\/?(?:html|head|body)\b/i.test(markdownFirst.text), 'Markdown twin returns no HTML');
             const htmlAgain = await t.get('/shoes', { headers: { Accept: 'text/html' } });
             equal(htmlAgain.status, 200);
             assert(/^text\/html/.test(htmlAgain.headers.get('content-type') || ''), 'HTML page stays HTML after the twin was read');
