@@ -104,7 +104,7 @@ Public Shoes JSON and Markdown with curl and jq:
 \`\`\`sh
 curl -fsS "${base()}/api/v1/shoes?q=air+max" | jq '.shoes | length'
 curl -fsS "${base()}/api/v1/drops" | jq '.drops | length'
-curl -fsS -H "Accept: text/markdown" "${base()}/shoes" | head -20
+curl -fsS "${base()}/shoes.md" | head -20
 \`\`\`
 `;
     r.get('/llms.txt', (_req, res) => {
