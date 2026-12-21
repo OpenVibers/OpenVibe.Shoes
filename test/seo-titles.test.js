@@ -39,6 +39,44 @@ const metaOf = (html, name) => decode((html.match(new RegExp(`<meta (?:name|prop
             const llms = await t.get('/llms.txt');
             equal(llms.status, 200);
             assert(llms.text.includes(`> ${SHARED}`), 'llms.txt summary is the shared summary');
+            assert(llms.text.includes('## Command line'), 'llms.txt has a Command line section');
+            assert(llms.text.includes(`curl -fsS "https://open.shoes/api/v1/shoes?q=air+max" | jq '.shoes | length'`));
+            assert(llms.text.includes(`curl -fsS "https://open.shoes/api/v1/drops" | jq '.drops | length'`));
+            assert(llms.text.includes(`curl -fsS "https://open.shoes/shoes.md" | head -20`));
+            assert(llms.text.indexOf('## Command line') < llms.text.indexOf('## Optional'), 'command line comes before Optional');
+
+            const block = /## Command line[\s\S]*?```sh\n([\s\S]*?)```/.exec(llms.text);
+            assert(block, 'llms.txt has a fenced shell block');
+            const commands = block[1].split('\n').map((line) => line.trim()).filter((line) => line.startsWith('curl '));
+            equal(commands.length, 3, 'three curl recipes');
+            equal(commands, [
+                `curl -fsS "https://open.shoes/api/v1/shoes?q=air+max" | jq '.shoes | length'`,
+                `curl -fsS "https://open.shoes/api/v1/drops" | jq '.drops | length'`,
+                `curl -fsS "https://open.shoes/shoes.md" | head -20`,
+            ], 'all three complete printed recipes match exactly');
+
+            // Verify the recipe endpoints with fixed Node HTTP requests (no shell tools required).
+            const shoesRes = await t.get('/api/v1/shoes?q=air+max');
+            equal(shoesRes.status, 200, 'shoes search recipe fetch succeeds');
+            const shoes = JSON.parse(shoesRes.text);
+            assert(Array.isArray(shoes.shoes), 'shoes search recipe returns a shoes list');
+            const dropsRes = await t.get('/api/v1/drops');
+            equal(dropsRes.status, 200, 'drops recipe fetch succeeds');
+            const drops = JSON.parse(dropsRes.text);
+            assert(Array.isArray(drops.drops), 'drops recipe returns a drops list');
+            // Warm the HTML /shoes page first, then read the /shoes.md twin: Markdown with full content in the first
+            // 20 lines and no HTML; reading the twin first also leaves the HTML page HTML.
+            const warmHtml = await t.get('/shoes', { headers: { Accept: 'text/html' } });
+            equal(warmHtml.status, 200, 'shoes HTML page answers');
+            assert(/^text\/html/.test(warmHtml.headers.get('content-type') || ''), 'shoes HTML content type');
+            const markdownFirst = await t.get('/shoes.md');
+            equal(markdownFirst.status, 200, 'shoes.md answers');
+            assert(/^---\n[\s\S]*title:/.test(markdownFirst.text), 'Markdown twin returns front matter after HTML was warmed');
+            assert(markdownFirst.text.split('\n').slice(0, 20).join('\n').trim().length > 0, 'Markdown twin has content in the first 20 lines');
+            assert(!/<\/?(?:html|head|body)\b/i.test(markdownFirst.text), 'Markdown twin returns no HTML');
+            const htmlAgain = await t.get('/shoes', { headers: { Accept: 'text/html' } });
+            equal(htmlAgain.status, 200);
+            assert(/^text\/html/.test(htmlAgain.headers.get('content-type') || ''), 'HTML page stays HTML after the twin was read');
             const full = await t.get('/llms-full.txt');
             equal(full.status, 200);
             assert(full.text.includes(SHARED), 'llms-full carries the shared summary');
