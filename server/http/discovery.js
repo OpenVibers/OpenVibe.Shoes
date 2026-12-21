@@ -97,10 +97,20 @@ function createDiscoveryRoutes(ctx) {
         res.send(seo.sitemapXml(urls));
     });
 
+    const commandLine = () => `## Command line
+
+Public Shoes JSON and Markdown with curl and jq:
+
+\`\`\`sh
+curl -fsS "${base()}/api/v1/shoes?q=air+max" | jq '.shoes | length'
+curl -fsS "${base()}/api/v1/drops" | jq '.drops | length'
+curl -fsS -H "Accept: text/markdown" "${base()}/shoes" | head -20
+\`\`\`
+`;
     r.get('/llms.txt', (_req, res) => {
         const pages = publicPages([]);
         res.type('text/plain').set('Cache-Control', cache.htmlHeaders({ maxAge: 600 }));
-        res.send(seo.llmsTxt({
+        const llms = seo.llmsTxt({
             name: SITE_NAME,
             // Each of this site's own pages is linked at its Markdown twin (AGT-5; openvibe-shared 4.108.0 leaves
             // files, /api/ and /.well-known/ paths and other sites' links as they are).
@@ -126,7 +136,9 @@ function createDiscoveryRoutes(ctx) {
                 { title: 'robots.txt', url: `${base()}/robots.txt` },
                 { title: 'llms-full.txt', url: `${base()}/llms-full.txt`, note: 'the pages above in full, as plain text' },
             ],
-        }));
+        });
+        const body = llms.includes('\n## Optional\n') ? llms.replace('\n## Optional\n', `\n${commandLine()}\n## Optional\n`) : `${llms}\n${commandLine()}`;
+        res.send(body);
     });
 
     r.get('/llms-full.txt', async (_req, res) => {

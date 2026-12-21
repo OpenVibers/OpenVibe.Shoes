@@ -39,6 +39,11 @@ const metaOf = (html, name) => decode((html.match(new RegExp(`<meta (?:name|prop
             const llms = await t.get('/llms.txt');
             equal(llms.status, 200);
             assert(llms.text.includes(`> ${SHARED}`), 'llms.txt summary is the shared summary');
+            assert(llms.text.includes('## Command line'), 'llms.txt has a Command line section');
+            assert(llms.text.includes(`curl -fsS "https://open.shoes/api/v1/shoes?q=air+max" | jq '.shoes | length'`));
+            assert(llms.text.includes(`curl -fsS "https://open.shoes/api/v1/drops" | jq '.drops | length'`));
+            assert(llms.text.includes(`curl -fsS -H "Accept: text/markdown" "https://open.shoes/shoes" | head -20`));
+            assert(llms.text.indexOf('## Command line') < llms.text.indexOf('## Optional'), 'command line comes before Optional');
             const full = await t.get('/llms-full.txt');
             equal(full.status, 200);
             assert(full.text.includes(SHARED), 'llms-full carries the shared summary');
