@@ -7,7 +7,7 @@
  *
  * The page this reads is a Nike SNKRS launch calendar (the brand's own public release page). Its data arrives as
  * a JSON payload inside the page; the rules below read the fields Shoes shows: the release moment, the model, the
- * colourway, the price and the size grid. A second source can be a plain RSS feed of a brand's or a store's own
+ * colourway, the price, the size grid, the style code and, for a raffle, its entry window. A second source can be a plain RSS feed of a brand's or a store's own
  * releases.
  */
 const parse = require('./parse');
@@ -64,9 +64,26 @@ function field(window, name) {
     return Number(raw);
 }
 
+/** A style code as the page prints it (letters, digits and dashes), or null. */
+function styleCodeOf(value) {
+    const code = String(value == null ? '' : value).trim().toUpperCase();
+    return /^[A-Z0-9][A-Z0-9-]{2,39}$/.test(code) ? code : null;
+}
+
+/**
+ * A raffle's entry window as the page states it: both ends, each a real time, closing after it opens. Anything less
+ * is not a window, so neither end is kept.
+ */
+function entryWindowOf(opens, closes) {
+    const a = Date.parse(String(opens || ''));
+    const b = Date.parse(String(closes || ''));
+    if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) return { entryOpensAt: null, entryClosesAt: null };
+    return { entryOpensAt: new Date(a).toISOString(), entryClosesAt: new Date(b).toISOString() };
+}
+
 /**
  * The releases a launch calendar page publishes. Each one: { brand, model, colourway, releaseAt, price, sizes,
- * sourceKey }. A release without a date or without a model name is skipped: the page does not prove it.
+ * sourceKey, styleCode, entryOpensAt, entryClosesAt }. A release without a date or without a model name is skipped: the page does not prove it.
  */
 function parseLaunchCalendar(html, { sourceName = 'official release calendar', sourceUrl = '', fetchedAt = null } = {}) {
     const text = decode(html);
@@ -94,6 +111,8 @@ function parseLaunchCalendar(html, { sourceName = 'official release calendar', s
         const sourceKey = [title, styleColor, marks[i].date].join('|');
         out.push({
             brand, model, colourway,
+            styleCode: styleCodeOf(styleColor),
+            ...entryWindowOf(field(window, 'startEntryDate'), field(window, 'stopEntryDate')),
             releaseAt: releaseAt.toISOString(),
             price,
             currency: 'USD',
@@ -141,4 +160,4 @@ function parseRss(xml, { sourceName = 'official release feed', sourceUrl = '', f
     return out;
 }
 
-module.exports = { parseLaunchCalendar, parseRss, brandFor, decode, sizesIn, field };
+module.exports = { parseLaunchCalendar, parseRss, brandFor, decode, sizesIn, field, styleCodeOf, entryWindowOf };

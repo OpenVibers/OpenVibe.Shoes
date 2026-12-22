@@ -74,15 +74,21 @@ function groupDrops(list = []) {
     for (const d of list) {
         const key = [d.brand, d.model, d.colourway || '', String(d.release_at).slice(0, 16)].join('|');
         if (!groups.has(key)) {
-            groups.set(key, { ...d, sizes: [...(d.sizes || [])], variants: 1 });
+            groups.set(key, { ...d, sizes: [...(d.sizes || [])], variants: 1, style_codes: d.style_code ? [d.style_code] : [], pairs: new Set(d.pairs_made != null ? [d.pairs_made] : []) });
             continue;
         }
         const g = groups.get(key);
         g.variants++;
+        // Release facts: every variant's style code; the first stated collaborator and raffle; pairs only when the rows agree.
+        if (d.style_code && !g.style_codes.includes(d.style_code)) g.style_codes.push(d.style_code);
+        g.collaborator = g.collaborator || d.collaborator || null;
+        g.entry = g.entry || d.entry || null;
+        if (d.pairs_made != null) g.pairs.add(d.pairs_made);
         g.sizes = [...new Set([...g.sizes, ...(d.sizes || [])])].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
         if (d.price != null && (g.price == null || d.price < g.price)) g.price = d.price;
     }
-    return [...groups.values()].sort((a, b) => Date.parse(a.release_at) - Date.parse(b.release_at));
+    return [...groups.values()].map(({ pairs, ...g }) => ({ ...g, pairs_made: pairs.size === 1 ? [...pairs][0] : null }))
+        .sort((a, b) => Date.parse(a.release_at) - Date.parse(b.release_at));
 }
 
 /** A card for a release. */
@@ -396,6 +402,28 @@ ${factsSection(facts)}
 }
 
 // ── Drops ───────────────────────────────────────────────────
+/**
+ * The release facts a drop's page stated (style code, pairs made, a raffle's window, who may enter, its official
+ * page), one plain line each; nothing for a fact the page did not state. Shoes links the raffle and never enters it.
+ */
+function dropFacts(d, now = Date.now()) {
+    const lines = [];
+    const codes = d.style_codes || (d.style_code ? [d.style_code] : []);
+    const facts = [codes.length ? `Style${codes.length > 1 ? 's' : ''} ${codes.map(esc).join(', ')}` : '', d.pairs_made ? `${esc(d.pairs_made.toLocaleString('en-US'))} pairs made` : ''].filter(Boolean);
+    if (facts.length) lines.push(`<span class="sh-drop-meta">${facts.join(' · ')}</span>`);
+    const e = d.entry;
+    if (e) {
+        const at = (x) => `${esc(dayShort(x))}, ${esc(clock(x))} UTC`;
+        const closed = e.closes_at && Date.parse(e.closes_at) < now;
+        const when = closed ? `closed ${at(e.closes_at)}`
+            : e.opens_at && e.closes_at ? `opens ${at(e.opens_at)}, closes ${at(e.closes_at)}`
+                : e.closes_at ? `closes ${at(e.closes_at)}` : e.opens_at ? `opens ${at(e.opens_at)}` : 'dates not stated';
+        const parts = [`Raffle ${when}`, e.who ? `who can enter: ${esc(e.who)}` : '', e.url ? `<a href="${esc(e.url)}" rel="noopener">the official raffle page</a>` : ''].filter(Boolean);
+        lines.push(`<span class="sh-drop-meta sh-drop-entry">${parts.join(' · ')}</span>`);
+    }
+    return lines.join('');
+}
+
 function drops({ drops: list = [], signedIn = false, notice = null, now = Date.now() } = {}) {
     const upcoming = groupDrops(list.filter((d) => Date.parse(d.release_at) >= now - 3600_000));
     const byDay = new Map();
@@ -409,7 +437,7 @@ function drops({ drops: list = [], signedIn = false, notice = null, now = Date.n
 <div class="sh-page-h"><p class="sh-kicker">The drops calendar</p>${kit.pageHead({ title: `Dropping this week and after`, icon: 'shoe', back: { href: '/', label: 'Home' } , lede: `Official release dates only, each read from the brand's or the store's own public release page, with the page and the time it was read. ${next7.length} release${next7.length === 1 ? '' : 's'} in the next seven days.` })}</div>
 ${notice ? `<div class="sh-notice" role="status">${esc(notice)}</div>` : ''}
 <p class="sh-fine"><b>Never automated entries.</b> Shoes shows the official page and can put a reminder on your Today agenda. It does not enter raffles or draws; stores' terms forbid bots. Reservations only where a store offers them officially.</p>
-${upcoming.length ? [...byDay.entries()].map(([day, rows]) => `<section class="sh-drop-day" aria-labelledby="sh-day-${esc(day)}"><h2 id="sh-day-${esc(day)}" class="ovk-titled">${sectionIcon('calendar')}${esc(dayLong(rows[0].release_at))}</h2><ul class="sh-drops">${rows.map((d) => `<li class="sh-drop" id="drop-${esc(d.id)}"><div><b>${esc(d.brand)} ${esc(d.model)}</b>${d.colourway ? ` <span class="sh-colour">${esc(d.colourway)}</span>` : ''}<span class="sh-drop-meta">${esc(clock(d.release_at))} UTC · ${d.price != null ? money(d.price, d.currency) : 'price not stated'}${d.sizes.length ? ` · ${d.sizes.length} sizes` : ''}</span><span class="sh-drop-src">${sourceLine(d.source_name, d.source_url)} · read ${esc(dayShort(d.fetched_at))}</span></div>${signedIn ? `<form method="post" action="/drops/${encodeURIComponent(d.id)}/remind"><button class="sh-btn sh-btn-quiet" type="submit">${icon('bell')} Remind me</button></form>` : `<a class="sh-btn sh-btn-quiet" href="/auth/login?next=${encodeURIComponent('/drops')}">${icon('bell')} Sign in to be reminded</a>`}</li>`).join('')}</ul></section>`).join('') : `<div class="sh-empty"><h2 class="ovk-titled">${sectionIcon('calendar')}No release is listed right now</h2><p>The release pages answered but published no dated release in the window. The calendar fills on the next read.</p></div>`}
+${upcoming.length ? [...byDay.entries()].map(([day, rows]) => `<section class="sh-drop-day" aria-labelledby="sh-day-${esc(day)}"><h2 id="sh-day-${esc(day)}" class="ovk-titled">${sectionIcon('calendar')}${esc(dayLong(rows[0].release_at))}</h2><ul class="sh-drops">${rows.map((d) => `<li class="sh-drop" id="drop-${esc(d.id)}"><div><b>${esc(d.brand)} ${esc(d.model)}${d.collaborator ? ` with ${esc(d.collaborator)}` : ''}</b>${d.colourway ? ` <span class="sh-colour">${esc(d.colourway)}</span>` : ''}<span class="sh-drop-meta">${esc(clock(d.release_at))} UTC · ${d.price != null ? money(d.price, d.currency) : 'price not stated'}${d.sizes.length ? ` · ${d.sizes.length} sizes` : ''}</span>${dropFacts(d, now)}<span class="sh-drop-src">${sourceLine(d.source_name, d.source_url)} · read ${esc(dayShort(d.fetched_at))}</span></div>${signedIn ? `<form method="post" action="/drops/${encodeURIComponent(d.id)}/remind"><button class="sh-btn sh-btn-quiet" type="submit">${icon('bell')} Remind me</button></form>` : `<a class="sh-btn sh-btn-quiet" href="/auth/login?next=${encodeURIComponent('/drops')}">${icon('bell')} Sign in to be reminded</a>`}</li>`).join('')}</ul></section>`).join('') : `<div class="sh-empty"><h2 class="ovk-titled">${sectionIcon('calendar')}No release is listed right now</h2><p>The release pages answered but published no dated release in the window. The calendar fills on the next read.</p></div>`}
 </div>`;
     return body;
 }
@@ -494,4 +522,4 @@ function notFound() {
     return `<div class="sh-wrap sh-page"><div class="sh-page-h"><p class="sh-kicker">404</p>${kit.pageHead({ title: `No such page`, icon: 'shoe', back: { href: '/', label: 'Home' } })}<p class="sh-lede">That shoe, drop or page is not here. The catalogue is at <a href="/shoes">/shoes</a>, the drops at <a href="/drops">/drops</a>.</p><p><a class="sh-btn" href="/">Home</a></p></div></div>`;
 }
 
-module.exports = { leadPrices, watchForm, home, shoesIndex, shoe, drops, watches, watchPage, watchGate, track, developers, signIn, notFound, modelCard, dropCard, groupDrops, money, historyChart, curveBars, offersTable, expansionPage };
+module.exports = { leadPrices, watchForm, home, shoesIndex, shoe, drops, dropFacts, watches, watchPage, watchGate, track, developers, signIn, notFound, modelCard, dropCard, groupDrops, money, historyChart, curveBars, offersTable, expansionPage };

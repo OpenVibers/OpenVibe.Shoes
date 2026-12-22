@@ -16,6 +16,7 @@
  */
 const crypto = require('crypto');
 const parse = require('./domain/parse');
+const dropsDomain = require('./domain/drops');
 
 const iso = (v) => (v == null ? null : (v instanceof Date ? v.toISOString() : String(v)));
 const num = (v) => (v == null || v === '' ? null : (Number.isFinite(Number(v)) ? Number(v) : null));
@@ -95,6 +96,30 @@ function wireDrop(row) {
         source_name: row.source_name,
         source_url: row.source_url,
         fetched_at: iso(row.fetched_at),
+        style_code: row.style_code || null,
+        collaborator: row.collaborator || null,
+        pairs_made: row.pairs_made == null ? null : Number(row.pairs_made),
+        entry: row.entry_opens_at || row.entry_closes_at || row.entry_who || row.entry_url ? {
+            opens_at: iso(row.entry_opens_at),
+            closes_at: iso(row.entry_closes_at),
+            who: row.entry_who || null,
+            url: row.entry_url || null,
+        } : null,
+    };
+}
+
+/** The release facts a drop's page may state; each one the page does not state, or states badly, is null. */
+function dropFacts(input) {
+    const window = dropsDomain.entryWindowOf(input.entryOpensAt, input.entryClosesAt);
+    const pairs = Number(input.pairsMade);
+    const url = String(input.entryUrl || '');
+    return {
+        styleCode: dropsDomain.styleCodeOf(input.styleCode),
+        collaborator: parse.cleanName(input.collaborator, 80) || null,
+        pairsMade: Number.isInteger(pairs) && pairs > 0 && pairs < 1e7 ? pairs : null,
+        ...window,
+        entryWho: parse.cleanName(input.entryWho, 160) || null,
+        entryUrl: /^https?:\/\//i.test(url) ? url.slice(0, 2000) : null,
     };
 }
 
@@ -438,14 +463,20 @@ function createCatalogue(s, { staleHours = 48, sharing = null } = {}) {
         if (!/^https?:\/\//i.test(sourceUrl)) return null;
         const base = parse.slugFor(brand, `${model} ${input.colourway || ''}`) || parse.slugFor(brand, model);
         const slug = `${base.slice(0, 72)}-${shortHash(sourceKey)}`.slice(0, 80).replace(/-$/, '');
+        const facts = dropFacts(input);
         const row = await db.one(
             `INSERT INTO shoe_drops
-               (id, slug, brand, model, colourway, release_at, price_amount, currency, sizes, source_name, source_url, source_key, fetched_at, created_at, updated_at)
-             VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7, $8, $9::jsonb, $10, $11, $12, $13::timestamptz, $14::timestamptz, $14::timestamptz)
+               (id, slug, brand, model, colourway, release_at, price_amount, currency, sizes, source_name, source_url, source_key, fetched_at, created_at, updated_at,
+                style_code, collaborator, pairs_made, entry_opens_at, entry_closes_at, entry_who, entry_url)
+             VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7, $8, $9::jsonb, $10, $11, $12, $13::timestamptz, $14::timestamptz, $14::timestamptz,
+                $15, $16, $17, $18::timestamptz, $19::timestamptz, $20, $21)
              ON CONFLICT (source_name, source_key) DO UPDATE SET
                release_at = EXCLUDED.release_at, price_amount = EXCLUDED.price_amount, currency = EXCLUDED.currency,
                sizes = EXCLUDED.sizes, colourway = EXCLUDED.colourway, source_url = EXCLUDED.source_url,
-               fetched_at = EXCLUDED.fetched_at, updated_at = EXCLUDED.updated_at
+               fetched_at = EXCLUDED.fetched_at, updated_at = EXCLUDED.updated_at,
+               style_code = EXCLUDED.style_code, collaborator = EXCLUDED.collaborator, pairs_made = EXCLUDED.pairs_made,
+               entry_opens_at = EXCLUDED.entry_opens_at, entry_closes_at = EXCLUDED.entry_closes_at,
+               entry_who = EXCLUDED.entry_who, entry_url = EXCLUDED.entry_url
              RETURNING *`,
             [
                 s.newId('shd'), slug, brand, model, parse.cleanName(input.colourway, 60) || null,
@@ -453,6 +484,7 @@ function createCatalogue(s, { staleHours = 48, sharing = null } = {}) {
                 JSON.stringify(Array.isArray(input.sizes) ? input.sizes : []),
                 String(input.sourceName || 'official release page'), sourceUrl, sourceKey,
                 new Date(input.fetchedAt || s.now()).toISOString(), s.iso(),
+                facts.styleCode, facts.collaborator, facts.pairsMade, facts.entryOpensAt, facts.entryClosesAt, facts.entryWho, facts.entryUrl,
             ],
         );
         return row ? wireDrop(row) : null;
