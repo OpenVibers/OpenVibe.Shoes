@@ -41,7 +41,7 @@ reminders). A missing source key turns that source off with a plain note, never 
 ## Database and migrations
 
 PostgreSQL through `openvibe-sdk/db`; migrations `migrations/NNNN_*.sql` (0001 initial, 0002 search
-index, 0003 shares, 0004 outbox, 0005 product catalog), applied at boot with the owner role. Tests use
+index, 0003 shares, 0004 outbox, 0005 product catalog, 0006 drop release facts), applied at boot with the owner role. Tests use
 PGlite; `npm run test:pg` runs the same suite through PgBouncer. Never edit a migration that has run;
 a schema removal waits for a contract migration. Each job writes one `shoe_job_runs` row (counts and
 errors) and refuses to start under `SHOES_DRILL=1`; tests call `runOnce()`.

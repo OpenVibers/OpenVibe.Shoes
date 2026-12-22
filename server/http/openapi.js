@@ -167,6 +167,12 @@ function openapi(config = {}) {
                         id: { type: 'string' }, slug: { type: 'string' }, brand: { type: 'string' }, model: { type: 'string' }, colourway: { type: 'string', nullable: true },
                         release_at: { type: 'string', format: 'date-time' }, price: { type: 'number', nullable: true }, currency: { type: 'string' },
                         sizes: { type: 'array', items: { type: 'string' } }, source_name: { type: 'string' }, source_url: { type: 'string', format: 'uri' }, fetched_at: { type: 'string' },
+                        style_code: { type: 'string', nullable: true }, collaborator: { type: 'string', nullable: true }, pairs_made: { type: 'integer', nullable: true },
+                        entry: {
+                            type: 'object', nullable: true,
+                            description: 'A raffle as the release page states it. Shoes links it and never enters it.',
+                            properties: { opens_at: { type: 'string', format: 'date-time', nullable: true }, closes_at: { type: 'string', format: 'date-time', nullable: true }, who: { type: 'string', nullable: true }, url: { type: 'string', format: 'uri', nullable: true } },
+                        },
                     },
                 },
                 Watch: {
