@@ -17,10 +17,11 @@ const drops = require('./domain/drops');
 const parse = require('./domain/parse');
 
 class UpstreamError extends Error {
-    constructor(message, { status = 502, code = 'shoes.upstream_failed' } = {}) {
+    constructor(message, { status = 502, code = 'shoes.upstream_failed', upstream = null } = {}) {
         super(message);
         this.status = status;
         this.code = code;
+        this.upstream = upstream; // the HTTP status the upstream itself answered; null when no answer came
     }
 }
 
@@ -46,7 +47,7 @@ function createUpstreams({ config, fetchImpl = globalThis.fetch, log = console, 
                     await sleep(Math.min(10_000, Math.max(500, (Number.isFinite(retry) && retry > 0 ? retry : 1) * 1000)));
                     continue;
                 }
-                if (!res.ok) throw new UpstreamError(`${method} ${url} answered ${res.status}`, { status: res.status === 429 ? 429 : 502, code: res.status === 429 ? 'shoes.rate_limited' : 'shoes.upstream_failed' });
+                if (!res.ok) throw new UpstreamError(`${method} ${url} answered ${res.status}`, { status: res.status === 429 ? 429 : 502, code: res.status === 429 ? 'shoes.rate_limited' : 'shoes.upstream_failed', upstream: res.status });
                 if (json) { try { return JSON.parse(text); } catch { throw new UpstreamError(`${url} did not answer JSON`, { status: 502 }); } }
                 return text;
             } catch (err) {
@@ -210,21 +211,26 @@ function createUpstreams({ config, fetchImpl = globalThis.fetch, log = console, 
     }
 
     // ── OpenVibe.Today ──────────────────────────────────────
-    /** Put a drop on a person's Today agenda. The person's own Network token is the Bearer. */
-    async function createTodayEvent(body, { token } = {}) {
-        if (!token) return { ok: false, code: 'shoes.today_no_token', detail: 'This session has no Network token, so the reminder was not added.' };
+    /**
+     * Put a drop on a person's Today agenda. The person's own Network token is the Bearer. With an idempotencyKey a
+     * repeat answers the event Today already made. A failure says refused: true only when nothing was made for sure
+     * (no token, or Today answered 4xx other than 409 "still being handled"); a timeout or a 5xx may have made it.
+     */
+    async function createTodayEvent(body, { token, idempotencyKey = null } = {}) {
+        if (!token) return { ok: false, refused: true, code: 'shoes.today_no_token', detail: 'This session has no Network token, so the reminder was not added.' };
         const url = `${config.today.internalUrl.replace(/\/+$/, '')}/api/v1/events`;
         try {
             const res = await request(url, {
                 method: 'POST',
-                headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+                headers: { 'content-type': 'application/json', authorization: `Bearer ${token}`, ...(idempotencyKey ? { 'idempotency-key': idempotencyKey } : {}) },
                 body: JSON.stringify(body),
                 json: true,
             });
             const event = res && res.event ? res.event : res;
             return { ok: true, event };
         } catch (err) {
-            return { ok: false, code: err.code || 'shoes.today_failed', detail: err.message };
+            const refused = Number.isInteger(err.upstream) && err.upstream >= 400 && err.upstream < 500 && err.upstream !== 409;
+            return { ok: false, refused, code: err.code || 'shoes.today_failed', detail: err.message };
         }
     }
 

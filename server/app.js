@@ -40,6 +40,7 @@ const { createJobs } = require('./jobs');
 const { createSearchIndex } = require('./search-index');
 
 const accountDataLib = require('./identity/account-data');
+const { createFollows } = require('./follows');
 const { createNetworkSender } = require('openvibe-sdk/account-data');
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
@@ -66,6 +67,8 @@ async function createApp(opts = {}) {
     const products = createProductStore(s);
     const upstreams = createUpstreams({ config, fetchImpl, log, urlCheck: opts.urlCheck });
     const jobs = createJobs({ config, catalogue, products, upstreams, log });
+    // Follow a brand or a collaborator (SHOES_FOLLOWS, off by default): the module exists either way, its routes only when on.
+    const follows = createFollows(s, { upstreams, log });
     // The model pages in OpenVibe.Search (started by server/index.js, never under SHOES_DRILL).
     const searchIndex = createSearchIndex({ config, s, log });
 
@@ -76,7 +79,7 @@ async function createApp(opts = {}) {
         ? createNetworkSender({ networkInternalUrl: config.networkInternalUrl, clientId: config.oauth.clientId, clientSecret: config.oauth.clientSecret, fetch: fetchImpl })
         : async () => { throw new Error('OV_OAUTH_CLIENT_SECRET is not set: Shoes cannot answer account events'); });
 
-    const ctx = { config, s, keys, sso, principal, catalogue, products, upstreams, jobs, searchIndex, sharing, accountData, accountSend, log };
+    const ctx = { config, s, keys, sso, principal, catalogue, products, upstreams, follows, jobs, searchIndex, sharing, accountData, accountSend, log };
 
     const app = express();
     // /.well-known/agent.json (openvibe-shared/agent-layer, SEO-2): what this site serves, for agents.

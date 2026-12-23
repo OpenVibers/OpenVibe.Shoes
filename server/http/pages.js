@@ -12,6 +12,7 @@
  *   /drops                    the official release calendar, with "remind me" on Today
  *   /drops/:id/remind         POST: put the release on the person's Today agenda
  *   /watches                  a signed-in person's watches
+ *   /follows                  the brands and collaborators a person follows, their new drops, "Add to Today" (SHOES_FOLLOWS)
  *   /developers               the API
  *   /robots.txt, /sitemap.xml, /llms.txt, /llms-full.txt
  */
@@ -38,6 +39,7 @@ function createPageRoutes(ctx) {
     const signedIn = (req) => req.viewer && req.viewer.kind === 'user' && req.viewer.subject;
     const base = () => String(config.baseUrl).replace(/\/+$/, '');
     const noticeOf = (req) => (typeof req.query.notice === 'string' ? req.query.notice.slice(0, 240) : null);
+    const followsOn = () => Boolean(config.follows && config.follows.enabled);
     const guardOrigin = (req, res) => {
         if (req.viewer && req.viewer.kind === 'user' && req.viewer.token && !sameOrigin(req, base())) {
             page(req, res, { title: 'Not from this site', body: views.signIn({ title: 'That came from somewhere else', next: '/' }), active: '/' }, 403);
@@ -232,7 +234,7 @@ function createPageRoutes(ctx) {
         return page(req, res, {
             title: 'The drops calendar',
             description: 'Official shoe release dates, each cited to the brand\'s or store\'s own public release page, with a reminder on OpenVibe.Today. Raffle entries are never automated.',
-            body: views.drops({ drops: list, signedIn: Boolean(signedIn(req)), notice: noticeOf(req) }),
+            body: views.drops({ drops: list, signedIn: Boolean(signedIn(req)), notice: noticeOf(req), followsOn: followsOn() }),
             active: '/drops',
             index: true,
         });
@@ -255,6 +257,7 @@ function createPageRoutes(ctx) {
             visibility: 'public',
         };
         const out = await upstreams.createTodayEvent(event, { token: req.viewer.token });
+        if (out.ok && followsOn()) await ctx.follows.noteReminded(req.viewer.subject, drop, out.event && out.event.id).catch((err) => ctx.log.warn('[Shoes] a reminder was not noted for follows:', err.message));
         const notice = out.ok ? 'The drop is on your OpenVibe.Today agenda. Today carries the reminder; Shoes never enters the raffle.' : `Could not add it to Today: ${out.detail}`;
         return res.redirect(302, `/drops?notice=${encodeURIComponent(notice)}`);
     });
@@ -315,6 +318,47 @@ function createPageRoutes(ctx) {
             body: views.watchPage({ watch: out.watch, mine: out.mine, audience }),
             active: '/watches', head: SHARE_HEAD, robots: 'noindex, nofollow',
         });
+    });
+
+    // Follow a brand or a collaborator (SHOES_FOLLOWS, off by default: until then these paths are not found). Matching
+    // drops go on Today only when the person presses the button, with their own token (server/follows.js).
+    r.get('/follows', async (req, res, next) => {
+        if (!followsOn()) return next();
+        const who = signedIn(req);
+        const [mine, matches] = who ? await Promise.all([ctx.follows.list(who), ctx.follows.matches(who)]) : [[], []];
+        return page(req, res, {
+            title: 'Brands and collaborators you follow',
+            description: 'Follow a shoe brand or a collaborator and put its new official drops on your OpenVibe.Today agenda.',
+            body: views.follows({ follows: mine, matches, signedIn: Boolean(who), notice: noticeOf(req) }),
+            active: '/drops', robots: 'noindex, nofollow',
+        });
+    });
+    r.post('/follows', async (req, res, next) => {
+        if (!followsOn()) return next();
+        if (!signedIn(req)) return res.redirect(302, '/auth/login?next=%2Ffollows');
+        if (!guardOrigin(req, res)) return;
+        const out = await ctx.follows.add(req.viewer.subject, String(req.body.kind || ''), req.body.name);
+        return res.redirect(302, `/follows?notice=${encodeURIComponent(out.detail)}`);
+    });
+    r.post('/follows/remind', async (req, res, next) => {
+        if (!followsOn()) return next();
+        if (!signedIn(req)) return res.redirect(302, '/auth/login?next=%2Ffollows');
+        if (!guardOrigin(req, res)) return;
+        const out = await ctx.follows.remind(req.viewer.subject, req.viewer.token);
+        const said = [
+            out.added ? `${out.added} drop${out.added === 1 ? ' is' : 's are'} now on your OpenVibe.Today agenda.` : '',
+            out.waiting ? `${out.waiting} still being added; try again in a few minutes.` : '',
+            out.failed ? `${out.failed} could not be added: ${out.detail}` : '',
+            out.more ? `${out.more} more: press again.` : '',
+        ].filter(Boolean).join(' ') || 'Nothing new to add: every matching drop is already on your agenda.';
+        return res.redirect(302, `/follows?notice=${encodeURIComponent(said)}`);
+    });
+    r.post('/follows/:id/remove', async (req, res, next) => {
+        if (!followsOn()) return next();
+        if (!signedIn(req)) return res.redirect(302, '/auth/login?next=%2Ffollows');
+        if (!guardOrigin(req, res)) return;
+        await ctx.follows.remove(req.viewer.subject, req.params.id);
+        return res.redirect(302, `/follows?notice=${encodeURIComponent('Unfollowed. Drops already on your agenda stay there.')}`);
     });
 
     r.get('/developers', (req, res) => page(req, res, {

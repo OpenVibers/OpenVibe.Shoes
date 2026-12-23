@@ -6,7 +6,7 @@
  *   OpenVibe.Deals   GET /api/v1/offers?sort=new&page=1 (the fixture below; page 2 is empty)
  *                    GET /api/v1/products/:slug (brand + name)
  *   OpenVibe.Watch   POST /api/v1/watches (records the body; answers { watch })
- *   OpenVibe.Today   POST /api/v1/events (records the body; answers { event })
+ *   OpenVibe.Today   POST /api/v1/events (records the body; answers { event }; replays an Idempotency-Key)
  *   a release page   GET /launch (the Nike SNKRS JSON payload) and GET /feed (plain RSS)
  *   eBay             POST /identity/v1/oauth2/token and GET /buy/browse/v1/item_summary/search
  *
@@ -166,7 +166,18 @@ async function startUpstreams() {
             let body = {};
             try { body = JSON.parse(raw || '{}'); } catch { body = {}; }
             state.todayRequests.push({ body, headers: { ...req.headers } });
-            return json(201, { event: { id: `evt_${String(state.todayRequests.length).padStart(26, '0')}`, ...body } });
+            // As Today does: a repeated Idempotency-Key answers the event it already made. state.todayHook may answer
+            // instead (a refusal), or after the event is made (a late reply).
+            const key = req.headers['idempotency-key'];
+            state.todayKeys = state.todayKeys || new Map();
+            if (key && state.todayKeys.has(key)) return json(201, { event: state.todayKeys.get(key) });
+            const hooked = state.todayHook ? await state.todayHook({ body, key }) : null;
+            if (hooked && hooked.status >= 400) return json(hooked.status, { error: 'today.refused' });
+            const event = { id: `evt_${String(state.todayRequests.length).padStart(26, '0')}`, ...body };
+            if (key) state.todayKeys.set(key, event);
+            state.todayEvents = (state.todayEvents || 0) + 1;
+            if (hooked && hooked.delayMs) await new Promise((r) => setTimeout(r, hooked.delayMs));
+            return json(201, { event });
         }
         if (p === '/launch') {
             res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });

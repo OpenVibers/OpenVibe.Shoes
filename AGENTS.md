@@ -22,8 +22,10 @@ to OpenVibe.Watch.
 
 Owns the shoe catalogue, offers and daily snapshots, drops, watches stored on Shoes, cited facts and
 job-run records (`shoe_models`, `shoe_offers`, `shoe_snapshots`, `shoe_drops`, `shoe_watches`,
-`shoe_facts`, `shoe_job_runs`, `account_data_events`, `telemetry_samples`). It publishes a search
-index document and its share of account export/deletion.
+`shoe_facts`, `shoe_job_runs`, `shoe_follows`, `shoe_follow_reminders`, `account_data_events`, `telemetry_samples`).
+A follow (`/follows`, `server/follows.js`, `SHOES_FOLLOWS`, off by default) matches drops by brand or collaborator; its
+matches go on Today only when the person presses "Add to Today", with their own token and an Idempotency-Key. It
+publishes a search index document and its share of account export/deletion.
 
 Does not own: store catalogues or prices (Deals and the official APIs are the sources), a person's
 general watch list (OpenVibe.Watch — Shoes forwards the link and keeps only its own `shw_` row), the
@@ -41,7 +43,7 @@ reminders). A missing source key turns that source off with a plain note, never 
 ## Database and migrations
 
 PostgreSQL through `openvibe-sdk/db`; migrations `migrations/NNNN_*.sql` (0001 initial, 0002 search
-index, 0003 shares, 0004 outbox, 0005 product catalog, 0006 drop release facts), applied at boot with the owner role. Tests use
+index, 0003 shares, 0004 outbox, 0005 product catalog, 0006 drop release facts, 0007 follows), applied at boot with the owner role. Tests use
 PGlite; `npm run test:pg` runs the same suite through PgBouncer. Never edit a migration that has run;
 a schema removal waits for a contract migration. Each job writes one `shoe_job_runs` row (counts and
 errors) and refuses to start under `SHOES_DRILL=1`; tests call `runOnce()`.

@@ -1,0 +1,153 @@
+'use strict';
+
+/**
+ * Follow a brand or a collaborator (SHOES_FOLLOWS, off by default). A person's follows match drops by brand or by
+ * collaborator in any case; one release (its variant rows) is one match and one Today event; "Add to Today" sends each
+ * once even when pressed twice at once, keeps a claim when Today's reply never came and retries with the same
+ * Idempotency-Key, frees it only on a sure refusal, checks the follow again right before each send, and skips a
+ * release "Remind me" already put on Today.
+ */
+const { boot, check, done } = require('./helpers/boot');
+const { assert, equal } = require('./helpers/check');
+
+const HOUR = 3600_000;
+const T0 = Math.floor(Date.now() / 1000) * 1000;
+const at = (ms) => new Date(T0 + ms).toISOString();
+let skew = 0;
+const clock = () => Date.now() + skew;
+
+const drop = (key, o) => ({
+    model: '6-Inch Boot', releaseAt: at(48 * HOUR), price: 39600, currency: 'JPY',
+    sourceName: 'Timberland Japan', sourceUrl: `https://www.timberland.co.jp/${key}`, sourceKey: key, ...o,
+});
+
+(async () => {
+    await check('off by default: no /follows, and the calendar does not offer it', async () => {
+        const off = await boot();
+        try {
+            const user = off.network.addUser('grace');
+            equal((await off.get('/follows', { as: user })).status, 404);
+            equal((await off.get('/follows', { as: user, form: { kind: 'brand', name: 'Nike' } })).status, 404);
+            equal((await off.get('/follows/remind', { as: user, form: { go: '1' } })).status, 404);
+            assert(!(await off.get('/drops', { as: user })).text.includes('href="/follows"'), 'no follow link while off');
+            equal(Number(await off.ctx.s.db.value('SELECT COUNT(*)::int FROM shoe_follows')), 0);
+        } finally { await off.close(); }
+    });
+
+    const t = await boot({ env: { SHOES_FOLLOWS: '1', SHOES_UPSTREAM_TIMEOUT_MS: '600' }, now: clock });
+    const today = t.upstreams.state;
+    const sentFor = (word) => today.todayRequests.filter((r) => r.body.title.includes(word));
+    const db = t.ctx.s.db;
+    try {
+        const ada = t.network.addUser('ada');
+        const cat = t.ctx.catalogue;
+        // One release in two variant rows, a collaboration under another brand, one that matches nothing, one already out.
+        await cat.upsertDrop(drop('sonic-a', { brand: 'Timberland', colourway: 'Sonic Blue', collaborator: 'Sonic the Hedgehog', styleCode: 'TB0A1' }));
+        await cat.upsertDrop(drop('sonic-b', { brand: 'Timberland', colourway: 'Sonic Blue', collaborator: 'Sonic the Hedgehog', styleCode: 'TB0A2' }));
+        await cat.upsertDrop(drop('puma-sonic', { brand: 'Puma', model: 'Suede', colourway: 'Ring Gold', collaborator: 'SONIC THE HEDGEHOG', releaseAt: at(72 * HOUR) }));
+        await cat.upsertDrop(drop('adidas', { brand: 'Adidas', model: 'Samba', colourway: 'Cloud White' }));
+        await cat.upsertDrop(drop('old', { brand: 'Timberland', colourway: 'Wheat', releaseAt: at(-HOUR) }));
+
+        await check('follow a brand and a collaborator; a repeat in another case is the same follow', async () => {
+            const a = await t.get('/follows', { as: ada, form: { kind: 'brand', name: 'timberland' } });
+            equal(a.status, 302);
+            await t.get('/follows', { as: ada, form: { kind: 'collaborator', name: 'Sonic the Hedgehog' } });
+            const again = await t.get('/follows', { as: ada, form: { kind: 'brand', name: 'TIMBERLAND' } });
+            assert(decodeURIComponent(again.headers.get('location')).includes('already follow'), again.headers.get('location'));
+            equal(Number(await db.value('SELECT COUNT(*)::int FROM shoe_follows')), 2);
+            equal((await t.get('/follows', { as: ada, form: { kind: 'shop', name: 'x' } })).headers.get('location').includes('Choose'), true);
+            equal((await t.get('/follows', { as: ada, form: { kind: 'brand', name: 'Nike' }, origin: 'https://evil.example' })).status, 403);
+        });
+
+        await check('the page lists each matching upcoming release once, and offers to add them', async () => {
+            const page = await t.get('/follows', { as: ada });
+            equal(page.status, 200);
+            equal((page.text.match(/<li class="sh-drop">/g) || []).length, 2);
+            assert(page.text.includes('Puma Suede with SONIC THE HEDGEHOG'), 'the collaboration under another brand matches');
+            assert(!page.text.includes('Samba') && !page.text.includes('Wheat'), 'no other brand, no past release');
+            assert(page.text.includes('Add 2 to Today'), 'one button for the new ones');
+            assert((await t.get('/drops', { as: ada })).text.includes('href="/follows"'), 'the calendar links it');
+        });
+
+        await check('two presses at once put each release on Today once, privately, with a key', async () => {
+            const [a, b] = await Promise.all([t.get('/follows/remind', { as: ada, form: { go: '1' } }), t.get('/follows/remind', { as: ada, form: { go: '1' } })]);
+            equal([a.status, b.status], [302, 302]);
+            equal(today.todayRequests.length, 2);
+            equal(sentFor('Timberland').length, 1);
+            for (const r of today.todayRequests) {
+                equal(r.body.visibility, 'private');
+                assert(/^shoes-follow-shfr_/.test(r.headers['idempotency-key']), 'an Idempotency-Key');
+                assert(r.headers.authorization.startsWith('Bearer '), 'the person\'s own token');
+            }
+            const again = await t.get('/follows/remind', { as: ada, form: { go: '1' } });
+            assert(decodeURIComponent(again.headers.get('location')).includes('Nothing new'), again.headers.get('location'));
+            equal(today.todayRequests.length, 2);
+            assert((await t.get('/follows', { as: ada })).text.includes('Every one is on your Today agenda'));
+        });
+
+        await check('a reply that comes after the timeout is retried with the same key, and makes one event', async () => {
+            await cat.upsertDrop(drop('late', { brand: 'Timberland', colourway: 'Late Black', releaseAt: at(96 * HOUR) }));
+            today.todayHook = ({ body }) => (body.description.includes('Late Black') ? { delayMs: 1500 } : null);
+            const first = await t.get('/follows/remind', { as: ada, form: { go: '1' } });
+            assert(decodeURIComponent(first.headers.get('location')).includes('could not be added'), first.headers.get('location'));
+            equal(today.todayEvents, 3);
+            today.todayHook = null;
+            const soon = await t.get('/follows/remind', { as: ada, form: { go: '1' } });
+            assert(decodeURIComponent(soon.headers.get('location')).includes('still being added'), soon.headers.get('location'));
+            equal(today.todayRequests.length, 3);
+            skew = 3 * 60_000;
+            await t.get('/follows/remind', { as: ada, form: { go: '1' } });
+            const late = today.todayRequests.filter((r) => r.body.description.includes('Late Black'));
+            equal(late.length, 2);
+            equal(late[0].headers['idempotency-key'], late[1].headers['idempotency-key']);
+            equal(today.todayEvents, 3);
+            equal(await db.value("SELECT status FROM shoe_follow_reminders WHERE event_id IS NOT NULL AND drop_id IN (SELECT id FROM shoe_drops WHERE colourway = 'Late Black')"), 'sent');
+        });
+
+        await check('a sure refusal frees the release for the next press', async () => {
+            await cat.upsertDrop(drop('refused', { brand: 'Timberland', colourway: 'Refused Red', releaseAt: at(100 * HOUR) }));
+            today.todayHook = () => ({ status: 422 });
+            await t.get('/follows/remind', { as: ada, form: { go: '1' } });
+            equal(Number(await db.value("SELECT COUNT(*)::int FROM shoe_follow_reminders r JOIN shoe_drops d ON d.id = r.drop_id WHERE d.colourway = 'Refused Red'")), 0);
+            today.todayHook = null;
+            const ok = await t.get('/follows/remind', { as: ada, form: { go: '1' } });
+            assert(decodeURIComponent(ok.headers.get('location')).includes('1 drop is now on'), ok.headers.get('location'));
+        });
+
+        await check('an unfollow while Today is answering stops the next send of that follow', async () => {
+            await t.get('/follows', { as: ada, form: { kind: 'brand', name: 'Converse' } });
+            await cat.upsertDrop(drop('cv1', { brand: 'Converse', model: 'Chuck 70', colourway: 'Parchment', releaseAt: at(30 * HOUR) }));
+            await cat.upsertDrop(drop('cv2', { brand: 'Converse', model: 'Chuck 70', colourway: 'Black', releaseAt: at(31 * HOUR) }));
+            today.todayHook = async ({ body }) => {
+                if (body.title.includes('Converse')) await db.exec("DELETE FROM shoe_follows WHERE name = 'Converse'");
+                return null;
+            };
+            await t.get('/follows/remind', { as: ada, form: { go: '1' } });
+            today.todayHook = null;
+            equal(sentFor('Converse').length, 1);
+        });
+
+        await check('"Remind me" on the calendar counts: a follow does not add the same release again', async () => {
+            const nb = await cat.upsertDrop(drop('nb', { brand: 'Timberland', colourway: 'Premium Wheat', releaseAt: at(120 * HOUR) }));
+            const r = await t.get(`/drops/${nb.id}/remind`, { as: ada, form: { go: '1' } });
+            equal(r.status, 302);
+            equal(sentFor('Timberland').filter((x) => x.body.starts_at === nb.release_at).length, 1);
+            assert((await t.get('/follows', { as: ada })).text.includes('Every one is on your Today agenda'));
+            await t.get('/follows/remind', { as: ada, form: { go: '1' } });
+            equal(sentFor('Timberland').filter((x) => x.body.starts_at === nb.release_at).length, 1);
+        });
+
+        await check('one person never sees or removes another\'s follows', async () => {
+            const bob = t.network.addUser('bob');
+            assert(!(await t.get('/follows', { as: bob })).text.includes('Sonic'), 'bob follows nothing');
+            const id = await db.value("SELECT id FROM shoe_follows WHERE name = 'timberland'");
+            await t.get(`/follows/${id}/remove`, { as: bob, form: { go: '1' } });
+            equal(Number(await db.value('SELECT COUNT(*)::int FROM shoe_follows WHERE id = $1', [id])), 1);
+            await t.get(`/follows/${id}/remove`, { as: ada, form: { go: '1' } });
+            equal(Number(await db.value('SELECT COUNT(*)::int FROM shoe_follows WHERE id = $1', [id])), 0);
+        });
+    } finally {
+        await t.close();
+    }
+    done();
+})();
