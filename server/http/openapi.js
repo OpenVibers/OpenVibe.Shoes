@@ -45,11 +45,11 @@ function openapi(config = {}) {
                 { name: 'vertical_cm', in: 'query', schema: { type: 'number', minimum: 0.5, maximum: 12, default: 2.5 } },
                 { name: 'ends_cm', in: 'query', schema: { type: 'number', minimum: 5, maximum: 80, default: 25 } },
             ], responses: { ...ok({ type: 'object', properties: { cm: { type: 'number' }, inches: { type: 'number' }, method: { type: 'string' }, source: { type: 'object' } } }), ...bad } } },
-            '/api/v1/sizes/convert': { get: { tags: ['products'], summary: 'Convert a supported brand shoe size to its sock size', operationId: 'convertSize', parameters: [
-                { name: 'brand', in: 'query', schema: { type: 'string', enum: ['darn-tough'], default: 'darn-tough' } },
-                { name: 'system', in: 'query', required: true, schema: { type: 'string', enum: ['men', 'women', 'kids'] } },
-                { name: 'size', in: 'query', required: true, schema: { type: 'number' } },
-            ], responses: { ...ok({ type: 'object', properties: { conversions: { type: 'array', items: { type: 'object' } }, source: { type: 'object' } } }), ...bad } } },
+            '/api/v1/sizes/convert': { get: { tags: ['products'], summary: 'Read a size on one maker’s own chart: a Darn Tough sock size, or a Nike shoe size in its other systems. Always an estimate, never a confirmed fit or stock.', operationId: 'convertSize', parameters: [
+                { name: 'brand', in: 'query', schema: { type: 'string', enum: ['darn-tough', 'nike'], default: 'darn-tough' } },
+                { name: 'system', in: 'query', required: true, schema: { type: 'string', enum: ['men', 'women', 'kids', 'us-men', 'us-women', 'us-kids', 'uk', 'eu', 'cm'] } },
+                { name: 'size', in: 'query', required: true, schema: { type: 'string' } },
+            ], responses: { ...ok({ type: 'object', properties: { conversions: { type: 'array', items: { type: 'object' } }, source: { type: 'object' }, basis: { type: 'string', enum: ['estimate'] }, fit_confirmed: { type: 'boolean' }, stock_checked: { type: 'boolean' } } }), ...bad } } },
             '/api/v1/shoes': {
                 get: {
                     tags: ['shoes'], summary: 'Search the catalogue', operationId: 'listShoes',

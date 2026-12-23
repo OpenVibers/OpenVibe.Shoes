@@ -143,7 +143,7 @@ function createApi(ctx) {
 
     r.get('/sizes/convert', (req, res) => {
         const result = productCatalog.sizeConvert({ system: str(req.query.system, 20), size: str(req.query.size, 20), brand: str(req.query.brand, 40) || 'darn-tough' });
-        if (!result) return fail(res, req, 400, 'size.input_invalid', 'Provide a Darn Tough shoe-size system (men, women or kids) and a numeric shoe size.');
+        if (!result) return fail(res, req, 400, 'size.input_invalid', 'Provide a chart and its size system: darn-tough (men, women or kids) or nike (us-men, us-women, us-kids, uk, eu or cm), and a size.');
         return res.json(result);
     });
 

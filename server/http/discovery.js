@@ -64,6 +64,7 @@ function publicPages(models = []) {
         { path: '/drops', changefreq: 'daily', priority: 0.8, title: 'The drops calendar', text: 'Official shoe release dates, each cited to the brand\'s or store\'s own release page, with a reminder on OpenVibe.Today.' },
         { path: '/laces', changefreq: 'monthly', priority: 0.7, title: 'Laces and lacing guides', text: 'Measured shoelace length estimates, sourced formulas and illustrated lacing guides.' },
         { path: '/lace-length', changefreq: 'monthly', priority: 0.7, title: 'Lace length finder', text: 'Estimate length from eyelet count, measured spacing and lacing method.' },
+        { path: '/sizes', changefreq: 'monthly', priority: 0.7, title: 'Compare shoe sizes', text: 'One shoe size in every system on the maker’s own cited chart, marked as an estimate, not a confirmed fit or stock.' },
         { path: '/socks', changefreq: 'monthly', priority: 0.7, title: 'Sock sizing by shoe size', text: 'Brand-specific sock size conversion and use/material guidance.' },
         { path: '/care', changefreq: 'monthly', priority: 0.7, title: 'Shoe care by material', text: 'Manufacturer-cited care guidance for shoe upper materials.' },
         { path: '/kids', changefreq: 'monthly', priority: 0.7, title: 'Baby and kids shoe fit guide', text: 'Foot measurement, manufacturer size charts and an optional remeasure reminder.' },
