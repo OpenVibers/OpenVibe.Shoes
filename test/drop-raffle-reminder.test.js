@@ -9,7 +9,9 @@ const { boot, check, done } = require('./helpers/boot');
 const { assert, equal } = require('./helpers/check');
 
 const HOUR = 3600_000;
-const at = (ms) => new Date(Math.floor((Date.now() + ms) / 1000) * 1000).toISOString();
+// One clock for the whole file, so a time computed twice is the same time even across a second's boundary.
+const T0 = Math.floor(Date.now() / 1000) * 1000;
+const at = (ms) => new Date(T0 + ms).toISOString();
 
 (async () => {
     const t = await boot();
@@ -49,8 +51,32 @@ const at = (ms) => new Date(Math.floor((Date.now() + ms) / 1000) * 1000).toISOSt
             const closed = await remind({ ...boot6, sourceKey: 'closed', entryOpensAt: at(-30 * HOUR), entryClosesAt: at(-HOUR) });
             equal(closed.sent.starts_at, closed.d.release_at);
             assert(closed.sent.title.startsWith('Drop: '), closed.sent.title);
-            const plain = await remind({ ...boot6, sourceKey: 'plain', entryWho: null, entryUrl: null });
+            const plain = await remind({ ...boot6, releaseAt: at(97 * HOUR), sourceKey: 'plain', entryWho: null, entryUrl: null }); // its own release, not the raffled one above
             equal(plain.sent.starts_at, plain.d.release_at);
+        });
+
+        await check('one release, two variants, only the second states the raffle: the calendar shows the raffle on the first row, and its reminder is the raffle', async () => {
+            const release = { ...boot6, releaseAt: at(120 * HOUR), colourway: 'Wheat', entryWho: null, entryUrl: null };
+            const first = await t.ctx.catalogue.upsertDrop({ ...release, sourceKey: 'variant-a', styleCode: 'A1234-100' });
+            await t.ctx.catalogue.upsertDrop({ ...release, sourceKey: 'variant-b', styleCode: 'A1234-200', entryOpensAt: at(24 * HOUR), entryClosesAt: at(30 * HOUR), entryWho: 'People living in Japan', entryUrl: 'https://www.timberland.co.jp/raffle/wheat' });
+            const html = (await t.get('/drops', { as: user })).text;
+            const row = html.slice(html.indexOf(`id="drop-${first.id}"`));
+            assert(html.includes(`id="drop-${first.id}"`) && row.slice(0, row.indexOf('</li>')).includes('Raffle opens'), 'the calendar groups the variants under the first row and shows the raffle');
+            assert(row.slice(0, row.indexOf('</li>')).includes(`/drops/${first.id}/remind`), 'its Remind me posts the first row');
+            const before = t.upstreams.state.todayRequests.length;
+            const res = await t.get(`/drops/${encodeURIComponent(first.id)}/remind`, { as: user, method: 'POST' });
+            equal(res.status, 302);
+            const sent = t.upstreams.state.todayRequests[before].body;
+            equal([sent.starts_at, sent.ends_at], [at(24 * HOUR), at(30 * HOUR)], 'the raffle window the calendar showed, not the release');
+            assert(sent.description.includes('https://www.timberland.co.jp/raffle/wheat'), sent.description);
+        });
+
+        await check('another model releasing in the same minute keeps its raffle to itself', async () => {
+            const releaseAt = at(144 * HOUR);
+            await t.ctx.catalogue.upsertDrop({ ...boot6, model: 'Field Boot', releaseAt, sourceKey: 'other-model', entryOpensAt: at(24 * HOUR), entryClosesAt: at(30 * HOUR) });
+            const { sent, d } = await remind({ ...boot6, releaseAt, sourceKey: 'same-minute-plain', entryWho: null, entryUrl: null });
+            equal(sent.starts_at, d.release_at);
+            assert(sent.title.startsWith('Drop: '), sent.title);
         });
     } finally {
         await t.close();

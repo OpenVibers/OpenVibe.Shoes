@@ -271,7 +271,13 @@ function createPageRoutes(ctx) {
         if (Date.parse(drop.release_at) < Date.now() - 5 * 60_000) {
             return res.redirect(302, `/drops?notice=${encodeURIComponent('That release has already happened, so there is nothing to remind you about.')}`);
         }
-        const raffle = raffleReminder(drop, Date.now());
+        // The calendar shows one release per model, colourway and release minute, its variant rows grouped under one
+        // "Remind me", with the raffle any of them states: the reminder reads the same group, so a raffle stated on
+        // another variant's row is not turned into a release-time reminder that comes after it closed.
+        const minute = Math.floor(Date.parse(drop.release_at) / 60_000) * 60_000;
+        const siblings = await catalogue.listDrops({ from: new Date(minute).toISOString(), to: new Date(minute + 59_999).toISOString(), limit: 200 });
+        const shown = views.groupDrops([drop, ...siblings.filter((d) => d.id !== drop.id)]).find((g) => g.id === drop.id);
+        const raffle = raffleReminder({ ...drop, entry: drop.entry || (shown && shown.entry) || null }, Date.now());
         const event = raffle || {
             kind: 'event',
             title: `Drop: ${drop.brand} ${drop.model}`.slice(0, 120),
