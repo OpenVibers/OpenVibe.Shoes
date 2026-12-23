@@ -66,7 +66,7 @@ function openapi(config = {}) {
             },
             '/api/v1/shoes/{slug}/price': {
                 get: {
-                    tags: ['shoes'], summary: 'The lowest all-in price for a model (and size)', operationId: 'getShoePrice',
+                    tags: ['shoes'], summary: 'The lowest fresh all-in price, shipping stated, for a model (and size)', operationId: 'getShoePrice',
                     parameters: [params.slug, params.size, params.condition],
                     responses: { ...ok({ $ref: '#/components/schemas/Price' }), ...bad },
                 },
@@ -160,7 +160,7 @@ function openapi(config = {}) {
                         drops: { type: 'array', items: { $ref: '#/components/schemas/Drop' } },
                     },
                 },
-                Price: { type: 'object', properties: { slug: { type: 'string' }, size: { type: 'string', nullable: true }, condition: { type: 'string', nullable: true }, price: { type: 'number', nullable: true }, currency: { type: 'string' }, checked_at: { type: 'string', nullable: true }, offers: { type: 'integer' } } },
+                Price: { type: 'object', properties: { slug: { type: 'string' }, size: { type: 'string', nullable: true }, condition: { type: 'string', nullable: true }, price: { type: 'number', nullable: true }, currency: { type: 'string' }, checked_at: { type: 'string', nullable: true }, offers: { type: 'integer', description: 'Fresh offers whose store stated its shipping: the ones price is read from.' }, price_basis: { type: 'string', enum: ['all_in_stated_shipping'], description: 'price counts only fresh offers with stated shipping; unknown shipping is never read as free.' }, listed_without_shipping: { type: 'number', nullable: true, description: 'The lowest listed price of a fresh offer without stated shipping: at least this, plus shipping. Never in price.' }, offers_without_shipping: { type: 'integer' }, stale_offers: { type: 'integer', description: 'Offers older than the stale window, left out of price.' } } },
                 Drop: {
                     type: 'object',
                     properties: {

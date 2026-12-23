@@ -61,7 +61,7 @@ Everything under `/api/v1`; errors are `application/problem+json` with a `code`.
 |---|---|
 | `GET /api/v1/shoes?q&brand&size&condition&store&sort&page&limit` | `{ shoes, facets, page, per_page, total, sort, filters }`; sorts `recent`, `drop`, `price`, `price_desc`, `popular`, `name` |
 | `GET /api/v1/shoes/:slug` | `{ shoe, offers, history, curve, facts, drops }` |
-| `GET /api/v1/shoes/:slug/price?size=&condition=` | `{ slug, size, condition, price, currency, checked_at, offers }` — the URL a Watch polls |
+| `GET /api/v1/shoes/:slug/price?size=&condition=` | `{ slug, size, condition, price, price_basis, currency, checked_at, offers, listed_without_shipping, offers_without_shipping, stale_offers }` — the URL a Watch polls; `price` counts only fresh offers that state their shipping |
 | `GET /api/v1/products?kind=&q=&size=` | shared catalog envelope with kinds `shoe`, `laces`, `socks`, `care`, `insoles`, `kids` (`shoes.product@1`) |
 | `GET /api/v1/products/:id` · `/offers` | one cited product or its offer list |
 | `GET /api/v1/tools/lace-length?eyelet_pairs=&method=&horizontal_cm=&vertical_cm=&ends_cm=` | measured lace estimate in cm/inches using a cited formula |
