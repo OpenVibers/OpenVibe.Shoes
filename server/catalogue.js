@@ -575,19 +575,37 @@ function createCatalogue(s, { staleHours = 48, sharing = null } = {}) {
         return rows.map(wireWatch);
     }
 
-    /** The lowest all-in price for a model, optionally for one size, condition and store (the price a Watch reads). */
+    /**
+     * The price a Watch reads: the lowest all-in price of one model, optionally for one exact size and condition.
+     * Only a fresh offer whose store stated its shipping counts (12-23, UI notes #1339 and #2227): an offer with the
+     * shipping not stated is "at least" its price, so it must not set off "below your all-in price" as if shipping
+     * were free, and a quote older than the stale window is history, not today's price. Both are counted apart.
+     */
     async function priceFor(modelId, { size = null, condition = null } = {}) {
-        const args = [modelId];
+        const args = [modelId, new Date(nowMs() - staleHours * 3600_000).toISOString()];
         const where = ['o.model_id = $1', 'o.active', 'o.price_amount IS NOT NULL'];
         if (size) { args.push(String(size)); where.push(`o.size = $${args.length}`); }
         if (condition) { args.push(String(condition)); where.push(`o.condition = $${args.length}`); }
+        const fresh = '(NOT o.stale AND o.checked_at >= $2::timestamptz)';
+        const counted = `${fresh} AND o.shipping_amount IS NOT NULL`;
         const row = await db.one(
-            `SELECT MIN(o.price_amount + COALESCE(o.shipping_amount, 0)) AS all_in,
-                    MAX(o.checked_at) AS checked_at, COUNT(*)::int AS offers
+            `SELECT MIN(o.price_amount + o.shipping_amount) FILTER (WHERE ${counted}) AS all_in,
+                    MAX(o.checked_at) FILTER (WHERE ${counted}) AS checked_at,
+                    COUNT(*) FILTER (WHERE ${counted})::int AS offers,
+                    MIN(o.price_amount) FILTER (WHERE ${fresh} AND o.shipping_amount IS NULL) AS listed,
+                    COUNT(*) FILTER (WHERE ${fresh} AND o.shipping_amount IS NULL)::int AS without_shipping,
+                    COUNT(*) FILTER (WHERE NOT ${fresh})::int AS stale
              FROM shoe_offers o WHERE ${where.join(' AND ')}`,
             args,
         );
-        return { price: num(row && row.all_in), checked_at: row ? iso(row.checked_at) : null, offers: Number((row && row.offers) || 0) };
+        return {
+            price: money(num(row && row.all_in)),
+            checked_at: row ? iso(row.checked_at) : null,
+            offers: Number((row && row.offers) || 0),
+            listed_without_shipping: money(num(row && row.listed)),
+            offers_without_shipping: Number((row && row.without_shipping) || 0),
+            stale_offers: Number((row && row.stale) || 0),
+        };
     }
 
     /** Record what a job did; the pages and /api/ready use it for an honest "last checked". */

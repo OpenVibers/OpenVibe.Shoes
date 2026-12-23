@@ -106,10 +106,17 @@ const { createCatalogue } = require('../server/catalogue');
             assert(facets.sizes.some((s) => s.value === '10.5'), 'size facet');
         });
 
-        await check('priceFor: the lowest all-in for a size', async () => {
+        await check('priceFor: the lowest all-in for a size, shipping stated', async () => {
             const model = await c.modelBySlug('nike-air-max-90');
+            // The $70 size-9 offer did not state its shipping: it sits beside the price, never in it (#372).
             const any = await c.priceFor(model.id);
-            equal(any.price, 70);
+            equal(any.price, 105.99, 'the $70 offer without stated shipping is not read as $70 all-in');
+            equal(any.offers, 1);
+            equal(any.listed_without_shipping, 70);
+            equal(any.offers_without_shipping, 1);
+            const nine = await c.priceFor(model.id, { size: '9' });
+            equal(nine.price, null, 'size 9 has no all-in price, not a free-shipping one');
+            equal(nine.listed_without_shipping, 70);
             const ten = await c.priceFor(model.id, { size: '10.5' });
             equal(ten.price, 105.99);
             const missing = await c.priceFor(model.id, { size: '4' });
