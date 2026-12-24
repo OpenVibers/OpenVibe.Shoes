@@ -28,6 +28,9 @@ const productCatalog = require('../product-catalog');
 // markup. A page with a Share button needs the shared navbar, which loads the sheet on the first press.
 const SHARE_HEAD = `<link rel="stylesheet" href="${require('openvibe-shared/serve').url('ov-share.css')}"><script src="${require('openvibe-shared/serve').url('ov-share.js')}" defer></script>`;
 
+// A raffle drop's reminder is the raffle's window (server/domain/drops.js), here and for a follow's reminders.
+const { raffleReminder } = require('../domain/drops');
+
 const SORTS = new Set(['recent', 'drop', 'price', 'price_desc', 'popular', 'name']);
 const PER_PAGE = 24;
 
@@ -248,7 +251,14 @@ function createPageRoutes(ctx) {
         if (Date.parse(drop.release_at) < Date.now() - 5 * 60_000) {
             return res.redirect(302, `/drops?notice=${encodeURIComponent('That release has already happened, so there is nothing to remind you about.')}`);
         }
-        const event = {
+        // The calendar shows one release per model, colourway and release minute, its variant rows grouped under one
+        // "Remind me", with the raffle any of them states: the reminder reads the same group, so a raffle stated on
+        // another variant's row is not turned into a release-time reminder that comes after it closed.
+        const minute = Math.floor(Date.parse(drop.release_at) / 60_000) * 60_000;
+        const siblings = await catalogue.listDrops({ from: new Date(minute).toISOString(), to: new Date(minute + 59_999).toISOString(), limit: 200 });
+        const shown = views.groupDrops([drop, ...siblings.filter((d) => d.id !== drop.id)]).find((g) => g.id === drop.id);
+        const raffle = raffleReminder({ ...drop, entry: drop.entry || (shown && shown.entry) || null }, Date.now());
+        const event = raffle || {
             kind: 'event',
             title: `Drop: ${drop.brand} ${drop.model}`.slice(0, 120),
             description: `${drop.colourway ? `${drop.colourway}. ` : ''}Official release: ${drop.source_url}${drop.price != null ? ` · ${drop.price} ${drop.currency}` : ''}. Listed by ${drop.source_name}; read ${drop.fetched_at}. Shoes never enters raffles.`.slice(0, 1000),
@@ -258,7 +268,9 @@ function createPageRoutes(ctx) {
         };
         const out = await upstreams.createTodayEvent(event, { token: req.viewer.token });
         if (out.ok && followsOn()) await ctx.follows.noteReminded(req.viewer.subject, drop, out.event && out.event.id).catch((err) => ctx.log.warn('[Shoes] a reminder was not noted for follows:', err.message));
-        const notice = out.ok ? 'The drop is on your OpenVibe.Today agenda. Today carries the reminder; Shoes never enters the raffle.' : `Could not add it to Today: ${out.detail}`;
+        const notice = !out.ok ? `Could not add it to Today: ${out.detail}`
+            : raffle ? 'The raffle is on your OpenVibe.Today agenda, from when it opens to when it closes. Enter it yourself on the official page; Shoes never enters it.'
+                : 'The drop is on your OpenVibe.Today agenda. Today carries the reminder; Shoes never enters the raffle.';
         return res.redirect(302, `/drops?notice=${encodeURIComponent(notice)}`);
     });
 

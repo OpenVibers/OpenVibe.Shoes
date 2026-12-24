@@ -17,6 +17,7 @@ const crypto = require('crypto');
 const parse = require('./domain/parse');
 const { wireDrop } = require('./catalogue');
 const { groupDrops } = require('./views');
+const { raffleReminder } = require('./domain/drops');
 
 const KINDS = ['brand', 'collaborator'];
 const MAX_FOLLOWS = 50;
@@ -33,12 +34,26 @@ function releaseKey(d) {
     return crypto.createHash('sha256').update([d.brand, d.model, d.colourway || '', minute].join('|')).digest('hex').slice(0, 32);
 }
 
-/** The Today event for a release: at its release time, citing the official page. Shoes never enters a raffle. */
-function eventFor(d) {
+/**
+ * The Today event for a release: at its release time, citing the official page. When the release states a raffle that
+ * has not closed, it is the raffle's window instead (the calendar's "Remind me" rule): a release-time reminder would
+ * come after the raffle closed. Either way it is private, since it says what the person follows. Shoes never enters a raffle.
+ */
+function eventFor(d, now = Date.now()) {
+    const followed = 'On your agenda because you follow it on Open.Shoes.';
+    const raffle = raffleReminder(d, now);
+    if (raffle) {
+        return {
+            ...raffle,
+            title: `Raffle: ${d.brand} ${d.model}${d.collaborator ? ` with ${d.collaborator}` : ''}`.slice(0, 120),
+            description: `${raffle.description.replace(/ Shoes never enters raffles\.$/, '')} ${followed} Shoes never enters raffles.`.slice(0, 1000),
+            visibility: 'private',
+        };
+    }
     return {
         kind: 'event',
         title: `Drop: ${d.brand} ${d.model}${d.collaborator ? ` with ${d.collaborator}` : ''}`.slice(0, 120),
-        description: `${d.colourway ? `${d.colourway}. ` : ''}Official release: ${d.source_url}${d.price != null ? ` · ${d.price} ${d.currency}` : ''}. Listed by ${d.source_name}; read ${d.fetched_at}. On your agenda because you follow it on Open.Shoes. Shoes never enters raffles.`.slice(0, 1000),
+        description: `${d.colourway ? `${d.colourway}. ` : ''}Official release: ${d.source_url}${d.price != null ? ` · ${d.price} ${d.currency}` : ''}. Listed by ${d.source_name}; read ${d.fetched_at}. ${followed} Shoes never enters raffles.`.slice(0, 1000),
         starts_at: d.release_at,
         tz: 'UTC',
         visibility: 'private',
@@ -108,7 +123,7 @@ function createFollows(s, { upstreams, log = console }) {
                 if (row && row.status === 'sending') out.waiting++;
                 continue;
             }
-            const sent = await upstreams.createTodayEvent(eventFor(m), { token, idempotencyKey: claim.idem_key });
+            const sent = await upstreams.createTodayEvent(eventFor(m, s.now()), { token, idempotencyKey: claim.idem_key });
             if (sent.ok) {
                 await db.exec(`UPDATE shoe_follow_reminders SET status = 'sent', event_id = $4, updated_at = $5::timestamptz
                                WHERE subject = $1 AND release_key = $2 AND idem_key = $3`,

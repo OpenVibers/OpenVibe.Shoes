@@ -137,6 +137,26 @@ const drop = (key, o) => ({
             equal(sentFor('Timberland').filter((x) => x.body.starts_at === nb.release_at).length, 1);
         });
 
+        await check('a followed release with a raffle goes on Today as the raffle\'s window, as "Remind me" does', async () => {
+            await t.get('/follows', { as: ada, form: { kind: 'brand', name: 'Asics' } });
+            const base = { brand: 'Asics', model: 'Gel-Kayano 14', colourway: 'Cream', releaseAt: at(140 * HOUR) };
+            await cat.upsertDrop(drop('asics-a', { ...base, styleCode: 'AS1' }));
+            // The raffle is stated on the other variant row only: the release is one group, as on the calendar.
+            await cat.upsertDrop(drop('asics-b', {
+                ...base, styleCode: 'AS2', entryOpensAt: at(20 * HOUR), entryClosesAt: at(26 * HOUR),
+                entryWho: 'Members in Japan', entryUrl: 'https://www.asics.com/jp/raffle/kayano',
+            }));
+            await t.get('/follows/remind', { as: ada, form: { go: '1' } });
+            const sent = sentFor('Asics');
+            equal(sent.length, 1);
+            const body = sent[0].body;
+            equal([body.starts_at, body.ends_at], [at(20 * HOUR), at(26 * HOUR)]);
+            assert(body.title.startsWith('Raffle: Asics Gel-Kayano 14'), body.title);
+            assert(body.description.includes('https://www.asics.com/jp/raffle/kayano') && body.description.includes('Members in Japan'), body.description);
+            assert(body.description.includes('because you follow it'), body.description);
+            equal(body.visibility, 'private');
+        });
+
         await check('one person never sees or removes another\'s follows', async () => {
             const bob = t.network.addUser('bob');
             assert(!(await t.get('/follows', { as: bob })).text.includes('Sonic'), 'bob follows nothing');

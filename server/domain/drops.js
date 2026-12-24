@@ -160,4 +160,29 @@ function parseRss(xml, { sourceName = 'official release feed', sourceUrl = '', f
     return out;
 }
 
-module.exports = { parseLaunchCalendar, parseRss, brandFor, decode, sizesIn, field, styleCodeOf, entryWindowOf };
+const DAY_MS = 86400_000;
+
+/**
+ * The Today event for a drop whose release page states a raffle that has not closed yet: it starts when the raffle
+ * opens (now, when it is already open) and ends when it closes, where Today allows (within a day). A reminder at the
+ * release time would come after the raffle closed. Null when the drop has no such raffle.
+ */
+function raffleReminder(drop, now) {
+    const e = drop.entry;
+    const opens = Date.parse((e && e.opens_at) || '');
+    const closes = Date.parse((e && e.closes_at) || '');
+    if (!Number.isFinite(opens) || !Number.isFinite(closes) || closes <= now) return null;
+    const starts = Math.max(opens, now);
+    const iso = (ms) => new Date(ms).toISOString();
+    return {
+        kind: 'event',
+        title: `Raffle: ${drop.brand} ${drop.model}`.slice(0, 120),
+        description: `${drop.colourway ? `${drop.colourway}. ` : ''}The raffle closes ${iso(closes)}${e.who ? `; who can enter: ${e.who}` : ''}. Enter on the official page: ${e.url || drop.source_url}. Release: ${drop.release_at}. Listed by ${drop.source_name}; read ${drop.fetched_at}. Shoes never enters raffles.`.slice(0, 1000),
+        starts_at: iso(starts),
+        ...(closes - starts <= DAY_MS ? { ends_at: iso(closes) } : {}),
+        tz: 'UTC',
+        visibility: 'public',
+    };
+}
+
+module.exports = { parseLaunchCalendar, parseRss, brandFor, decode, sizesIn, field, styleCodeOf, entryWindowOf, raffleReminder };
