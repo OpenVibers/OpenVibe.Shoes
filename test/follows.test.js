@@ -157,6 +157,66 @@ const drop = (key, o) => ({
             equal(body.visibility, 'private');
         });
 
+        await check('a retry Today refuses (the session expired) keeps the claim: the next press replays the key, no second event', async () => {
+            await t.get('/follows', { as: ada, form: { kind: 'brand', name: 'Vans' } });
+            await cat.upsertDrop(drop('vans', { brand: 'Vans', model: 'Old Skool', colourway: 'Checker', releaseAt: at(150 * HOUR) }));
+            // The first press is made at Today, but its reply comes after Shoes stopped waiting.
+            today.todayHook = ({ body }) => (body.title.includes('Vans') ? { delayMs: 1500 } : null);
+            await t.get('/follows/remind', { as: ada, form: { go: '1' } });
+            const made = today.todayEvents;
+            // The retry, minutes later, is refused before Today looks the key up: the token has expired.
+            skew += 3 * 60_000;
+            today.todayHook = ({ body }) => (body.title.includes('Vans') ? { status: 401 } : null);
+            const refused = await t.get('/follows/remind', { as: ada, form: { go: '1' } });
+            assert(decodeURIComponent(refused.headers.get('location')).includes('could not be added'), refused.headers.get('location'));
+            equal(await db.value("SELECT r.status FROM shoe_follow_reminders r JOIN shoe_drops d ON d.id = r.drop_id WHERE d.brand = 'Vans'"), 'sending');
+            // Signed in again: the next press sends the same key at once, and Today answers the event it made.
+            today.todayHook = null;
+            const back = await t.get('/follows/remind', { as: ada, form: { go: '1' } });
+            assert(decodeURIComponent(back.headers.get('location')).includes('1 drop is now on'), back.headers.get('location'));
+            const vans = sentFor('Vans');
+            equal(vans.length, 3);
+            equal(new Set(vans.map((r) => r.headers['idempotency-key'])).size, 1);
+            equal(today.todayEvents, made);
+            equal(await db.value("SELECT r.status FROM shoe_follow_reminders r JOIN shoe_drops d ON d.id = r.drop_id WHERE d.brand = 'Vans'"), 'sent');
+        });
+
+        await check('"Remind me" pressed while follows are off still counts once they are on', async () => {
+            const gt = await cat.upsertDrop(drop('asics-gt', { brand: 'Asics', model: 'GT-2160', colourway: 'Silver', releaseAt: at(160 * HOUR) }));
+            t.ctx.config.follows.enabled = false;
+            try {
+                equal((await t.get(`/drops/${gt.id}/remind`, { as: ada, form: { go: '1' } })).status, 302);
+            } finally { t.ctx.config.follows.enabled = true; }
+            equal(sentFor('GT-2160').length, 1);
+            await t.get('/follows/remind', { as: ada, form: { go: '1' } });
+            equal(sentFor('GT-2160').length, 1);
+        });
+
+        await check('a slow Today: one press stops starting sends after its time budget, so it answers before the proxy gives up', async () => {
+            await t.get('/follows', { as: ada, form: { kind: 'brand', name: 'Saucony' } });
+            for (let i = 0; i < 6; i++) await cat.upsertDrop(drop(`sc${i}`, { brand: 'Saucony', model: 'Jazz', colourway: `C${i}`, releaseAt: at((170 + i) * HOUR) }));
+            // Each answer takes ten seconds (the clock moves on while Today works).
+            today.todayHook = ({ body }) => { if (body.title.includes('Saucony')) skew += 10_000; return null; };
+            try {
+                const slow = await t.get('/follows/remind', { as: ada, form: { go: '1' } });
+                const sent = sentFor('Saucony').length;
+                assert(sent >= 1 && sent < 6, `sent ${sent}`);
+                assert(decodeURIComponent(slow.headers.get('location')).includes('more: press again'), slow.headers.get('location'));
+                await t.get('/follows/remind', { as: ada, form: { go: '1' } });
+                await t.get('/follows/remind', { as: ada, form: { go: '1' } });
+            } finally { today.todayHook = null; }
+            equal(sentFor('Saucony').length, 6);
+        });
+
+        await check('the follow forms sit behind the vhost\'s form limit, as the other writes do', async () => {
+            const conf = require('fs').readFileSync(require('path').join(__dirname, '..', 'deploy', 'nginx', 'open.shoes.conf'), 'utf8');
+            const m = conf.match(/location ~ (\S+) \{\s*limit_req zone=shoes_forms/);
+            assert(m, 'the forms location');
+            const forms = new RegExp(m[1]);
+            for (const p of ['/drops/x/remind', '/follows', '/follows/remind', '/follows/shfw_01JABCDEFGHJKMNPQRSTVWXYZ0/remove']) assert(forms.test(p), `${p} is limited`);
+            assert(!forms.test('/follows/x/remove/more') && !forms.test('/drops'), 'nothing else');
+        });
+
         await check('one person never sees or removes another\'s follows', async () => {
             const bob = t.network.addUser('bob');
             assert(!(await t.get('/follows', { as: bob })).text.includes('Sonic'), 'bob follows nothing');

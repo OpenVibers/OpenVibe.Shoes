@@ -11,7 +11,10 @@
  * claimed in shoe_follow_reminders before Today is called, with the follow and the date checked again in the same
  * statement: two presses at once send it once, an unfollowed name or a release that has started sends nothing, and a
  * reply that never came keeps the claim, so the next try (after STUCK_MS) sends the same Idempotency-Key and Today
- * answers with the event it already made. Only a sure refusal (Today said no, or no token) frees the claim.
+ * answers with the event it already made. Only a sure refusal (Today said no, or no token) of a key's first send frees
+ * the claim: Today checks the token and the body before it looks the key up, so a refused retry says nothing about the
+ * send before it, which may have made the event; that claim stays, ready for the next press with the same key.
+ * One press stops starting sends after SEND_BUDGET_MS, so a slow Today still lets it answer before the proxy gives up.
  */
 const crypto = require('crypto');
 const parse = require('./domain/parse');
@@ -23,6 +26,7 @@ const KINDS = ['brand', 'collaborator'];
 const MAX_FOLLOWS = 50;
 const MAX_SEND = 20;
 const STUCK_MS = 2 * 60_000;
+const SEND_BUDGET_MS = 20_000;
 
 // A drop row d matches a follow of the person in $1.
 const MATCHES = `EXISTS (SELECT 1 FROM shoe_follows f WHERE f.subject = $1 AND (
@@ -106,15 +110,17 @@ function createFollows(s, { upstreams, log = console }) {
     async function remind(subject, token) {
         const out = { added: 0, waiting: 0, failed: 0, more: 0, detail: null };
         const todo = (await matches(subject)).filter((m) => m.on_today !== 'sent');
-        for (const [i, m] of todo.entries()) {
-            if (i >= MAX_SEND) { out.more++; continue; }
+        const until = s.now() + SEND_BUDGET_MS;
+        let tried = 0;
+        for (const m of todo) {
+            if (tried >= MAX_SEND || s.now() > until) { out.more++; continue; }
             const claim = await db.maybe(
                 `INSERT INTO shoe_follow_reminders (subject, release_key, drop_id, idem_key, status, created_at, updated_at)
                  SELECT $1, $2, $3, $4, 'sending', $5::timestamptz, $5::timestamptz
                  WHERE EXISTS (SELECT 1 FROM shoe_drops d WHERE d.id = ANY($6) AND d.release_at > $5::timestamptz AND ${MATCHES})
                  ON CONFLICT (subject, release_key) DO UPDATE SET updated_at = EXCLUDED.updated_at
                    WHERE shoe_follow_reminders.status = 'sending' AND shoe_follow_reminders.updated_at < $7::timestamptz
-                 RETURNING idem_key`,
+                 RETURNING idem_key, created_at = updated_at AS fresh`,
                 [subject, m.release_key, m.id, `shoes-follow-${s.newId('shfr')}`, at(), m.drop_ids, at(s.now() - STUCK_MS)],
             );
             if (!claim) {
@@ -123,6 +129,7 @@ function createFollows(s, { upstreams, log = console }) {
                 if (row && row.status === 'sending') out.waiting++;
                 continue;
             }
+            tried++;
             const sent = await upstreams.createTodayEvent(eventFor(m, s.now()), { token, idempotencyKey: claim.idem_key });
             if (sent.ok) {
                 await db.exec(`UPDATE shoe_follow_reminders SET status = 'sent', event_id = $4, updated_at = $5::timestamptz
@@ -135,9 +142,13 @@ function createFollows(s, { upstreams, log = console }) {
             // Plain words for the page; Today's own error names an internal address, so it only goes to the log.
             out.detail = sent.code === 'shoes.today_no_token' ? sent.detail
                 : sent.refused ? 'OpenVibe.Today said no.' : 'OpenVibe.Today did not answer in time. Press again in a few minutes; it is never added twice.';
-            if (sent.refused) {
+            if (sent.refused && claim.fresh) {
                 log.warn(`[Open.Shoes] Today refused a follow reminder: ${sent.detail}`);
                 await db.exec("DELETE FROM shoe_follow_reminders WHERE subject = $1 AND release_key = $2 AND idem_key = $3 AND status = 'sending'", [subject, m.release_key, claim.idem_key]);
+            } else if (sent.refused) {
+                // A retry refused: the first send may have made the event. Keep the key, and let the next press retry at once.
+                log.warn(`[Open.Shoes] Today refused a retried follow reminder; its key is kept: ${sent.detail}`);
+                await db.exec("UPDATE shoe_follow_reminders SET updated_at = created_at WHERE subject = $1 AND release_key = $2 AND idem_key = $3 AND status = 'sending'", [subject, m.release_key, claim.idem_key]);
             } else {
                 log.warn(`[Open.Shoes] a follow reminder got no sure answer from Today; it is retried with the same key: ${sent.detail}`);
             }
@@ -158,4 +169,4 @@ function createFollows(s, { upstreams, log = console }) {
     return { list, add, remove, matches, remind, noteReminded };
 }
 
-module.exports = { createFollows, releaseKey, eventFor, MAX_FOLLOWS, MAX_SEND, STUCK_MS };
+module.exports = { createFollows, releaseKey, eventFor, MAX_FOLLOWS, MAX_SEND, STUCK_MS, SEND_BUDGET_MS };

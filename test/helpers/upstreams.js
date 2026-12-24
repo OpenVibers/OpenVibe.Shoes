@@ -167,12 +167,14 @@ async function startUpstreams() {
             try { body = JSON.parse(raw || '{}'); } catch { body = {}; }
             state.todayRequests.push({ body, headers: { ...req.headers } });
             // As Today does: a repeated Idempotency-Key answers the event it already made. state.todayHook may answer
-            // instead (a refusal), or after the event is made (a late reply).
+            // instead (a refusal), or after the event is made (a late reply). Today checks the token and the body
+            // before it looks the key up (OpenVibe.Today server/events/store.js create()), so a refusal comes first
+            // even for a key it already answered.
             const key = req.headers['idempotency-key'];
             state.todayKeys = state.todayKeys || new Map();
-            if (key && state.todayKeys.has(key)) return json(201, { event: state.todayKeys.get(key) });
             const hooked = state.todayHook ? await state.todayHook({ body, key }) : null;
             if (hooked && hooked.status >= 400) return json(hooked.status, { error: 'today.refused' });
+            if (key && state.todayKeys.has(key)) return json(200, { event: state.todayKeys.get(key) });
             const event = { id: `evt_${String(state.todayRequests.length).padStart(26, '0')}`, ...body };
             if (key) state.todayKeys.set(key, event);
             state.todayEvents = (state.todayEvents || 0) + 1;

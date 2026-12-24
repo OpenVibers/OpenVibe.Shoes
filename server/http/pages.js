@@ -267,7 +267,8 @@ function createPageRoutes(ctx) {
             visibility: 'public',
         };
         const out = await upstreams.createTodayEvent(event, { token: req.viewer.token });
-        if (out.ok && followsOn()) await ctx.follows.noteReminded(req.viewer.subject, drop, out.event && out.event.id).catch((err) => ctx.log.warn('[Shoes] a reminder was not noted for follows:', err.message));
+        // Noted whether or not follows are on, so a release reminded before they are turned on is not added again then.
+        if (out.ok) await ctx.follows.noteReminded(req.viewer.subject, drop, out.event && out.event.id).catch((err) => ctx.log.warn('[Shoes] a reminder was not noted for follows:', err.message));
         const notice = !out.ok ? `Could not add it to Today: ${out.detail}`
             : raffle ? 'The raffle is on your OpenVibe.Today agenda, from when it opens to when it closes. Enter it yourself on the official page; Shoes never enters it.'
                 : 'The drop is on your OpenVibe.Today agenda. Today carries the reminder; Shoes never enters the raffle.';
