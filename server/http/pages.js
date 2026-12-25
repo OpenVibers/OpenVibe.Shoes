@@ -173,7 +173,11 @@ function createPageRoutes(ctx) {
         const nickname = typeof req.body.nickname === 'string' ? req.body.nickname.trim().slice(0, 40) : '';
         const size = typeof req.body.size === 'string' ? req.body.size.trim().slice(0, 16) : '';
         const stage = req.body.stage === 'toddler' ? 'toddler' : req.body.stage === 'child' ? 'child' : '';
-        if (req.body.consent !== 'yes' || !size || !stage) return res.redirect(302, `/kids?notice=${encodeURIComponent('Choose a current size and stage, then opt in to add a reminder.')}`);
+        // The consent names the audience it was given for. A form opened before the reminder went to followers
+        // still posts consent=yes, which meant "private"; that is not consent to followers, so nothing is written
+        // and the person is asked to opt in again on the current form.
+        if (req.body.consent === 'yes') return res.redirect(302, `/kids?notice=${encodeURIComponent('Nothing was added. Reminders now go to Today where people who follow you can see them; read the form again and opt in if that is fine.')}`);
+        if (req.body.consent !== 'followers' || !size || !stage) return res.redirect(302, `/kids?notice=${encodeURIComponent('Choose a current size and stage, then opt in to add a reminder.')}`);
         const due = new Date();
         due.setUTCDate(1);
         due.setUTCMonth(due.getUTCMonth() + (stage === 'toddler' ? 3 : 6));
@@ -181,8 +185,10 @@ function createPageRoutes(ctx) {
         due.setUTCDate(Math.min(new Date().getUTCDate(), days));
         due.setUTCHours(9, 0, 0, 0);
         const display = nickname ? `${nickname}: ` : '';
-        const out = await upstreams.createTodayEvent({ kind: 'event', title: `Remeasure ${display}kids’ feet`.slice(0, 120), description: `Current shoe size: ${size}. Recheck both feet and compare with the shoe maker’s chart. This reminder contains no birthday.`, starts_at: due.toISOString(), tz: 'UTC', visibility: 'private' }, { token: req.viewer.token });
-        const notice = out.ok ? `Private reminder added for ${due.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}.` : `Today could not add the reminder: ${out.detail}`;
+        // Today has no private event: it takes public or followers (followers see it on their agenda), so the
+        // reminder goes as followers and the form says who sees it.
+        const out = await upstreams.createTodayEvent({ kind: 'event', title: `Remeasure ${display}kids’ feet`.slice(0, 120), description: `Current shoe size: ${size}. Recheck both feet and compare with the shoe maker’s chart. This reminder contains no birthday.`, starts_at: due.toISOString(), tz: 'UTC', visibility: 'followers' }, { token: req.viewer.token });
+        const notice = out.ok ? `Reminder added to Today for ${due.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}. People who follow you on Today can see it.` : `Today could not add the reminder: ${out.detail}`;
         return res.redirect(302, `/kids?notice=${encodeURIComponent(notice)}`);
     });
 
