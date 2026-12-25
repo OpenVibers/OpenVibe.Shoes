@@ -154,3 +154,11 @@
 /* Task 102 (12-16): Home query and brand chips show keyboard focus (#1208, #1209, #1902, #2226). */
 #sc-room-q:focus-visible { outline: 2px solid var(--room-accent, #ff7e76); outline-offset: 2px; }
 .sh-wrap .sc-room-chips a:focus-visible { outline: 2px solid var(--room-accent, #ff7e76); outline-offset: 2px; }
+
+/* Follows (SHOES_FOLLOWS): the name field, the followed names with their 44 px Unfollow, and the Add to Today button. */
+.sh-form-inline .sh-field input { box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--border, rgba(255,255,255,.14)); border-radius: 9px; background: var(--bg-primary, #0a0f1c); color: var(--text-primary, #e6edf7); font: inherit; }
+.sh-follows { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.sh-follows li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
+.sh-follows small { color: var(--text-muted, #7386a3); }
+.sh-follows .sh-btn, .sh-follow-cta .sh-btn { min-height: 44px; }
+.sh-follow-cta { margin: 12px 0; }

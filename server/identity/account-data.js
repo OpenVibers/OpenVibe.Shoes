@@ -1,9 +1,10 @@
 'use strict';
 
 /**
- * Account export and deletion → Shoes (ADR-033; openvibe-sdk/account-data). The only rows a person owns here are
- * their watches. A model, an offer, a snapshot, a drop or a cited fact is the network's public record, not a
- * person's, so it is not exported or erased with an account; a watch is deleted outright.
+ * Account export and deletion → Shoes (ADR-033; openvibe-sdk/account-data). The rows a person owns here are their
+ * watches, the brands and collaborators they follow, and which followed releases Shoes put on their Today agenda; each
+ * is exported and deleted outright. A model, an offer, a snapshot, a drop or a cited fact is the network's public
+ * record, not a person's, so it is not exported or erased with an account.
  *
  * The database stores bare usr_ ids in the subject column. A watch is a threshold, a size and a public URL; it is
  * never a secret.
@@ -12,6 +13,8 @@ const { createAccountData, TOPICS } = require('openvibe-sdk/account-data');
 
 const TABLES = [
     { table: 'shoe_watches', subject: 'subject', value: (usr) => usr, file: 'watches.json', erase: 'delete' },
+    { table: 'shoe_follows', subject: 'subject', value: (usr) => usr, file: 'follows.json', erase: 'delete' },
+    { table: 'shoe_follow_reminders', subject: 'subject', value: (usr) => usr, file: 'follow-reminders.json', erase: 'delete' },
 ];
 
 function create({ db, log = console } = {}) {
@@ -43,7 +46,7 @@ function create({ db, log = console } = {}) {
                 }
             }
         },
-        note: 'Models, offers, prices and drops are the network\'s public shoe record; only your watches are here.',
+        note: 'Models, offers, prices and drops are the network\'s public shoe record; only your watches and follows are here.',
         log,
     });
 }

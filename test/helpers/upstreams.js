@@ -6,7 +6,7 @@
  *   OpenVibe.Deals   GET /api/v1/offers?sort=new&page=1 (the fixture below; page 2 is empty)
  *                    GET /api/v1/products/:slug (brand + name)
  *   OpenVibe.Watch   POST /api/v1/watches (records the body; answers { watch })
- *   OpenVibe.Today   POST /api/v1/events (records the body; answers { event }, or 400 for a visibility Today refuses)
+ *   OpenVibe.Today   POST /api/v1/events (records the body; answers { event }, or 400 for a visibility Today refuses; replays an Idempotency-Key)
  *   a release page   GET /launch (the Nike SNKRS JSON payload) and GET /feed (plain RSS)
  *   eBay             POST /identity/v1/oauth2/token and GET /buy/browse/v1/item_summary/search
  *
@@ -166,9 +166,23 @@ async function startUpstreams() {
             let body = {};
             try { body = JSON.parse(raw || '{}'); } catch { body = {}; }
             state.todayRequests.push({ body, headers: { ...req.headers } });
-            // Today takes only public or followers (server/events/validate.js) and refuses anything else.
+            // As Today does: a repeated Idempotency-Key answers the event it already made. state.todayHook may answer
+            // instead (a refusal), or after the event is made (a late reply). Today checks the token and the body
+            // before it looks the key up (OpenVibe.Today server/events/store.js create()), so a refusal comes first
+            // even for a key it already answered.
+            const key = req.headers['idempotency-key'];
+            state.todayKeys = state.todayKeys || new Map();
+            const hooked = state.todayHook ? await state.todayHook({ body, key }) : null;
+            if (hooked && hooked.status >= 400) return json(hooked.status, { error: 'today.refused' });
+            // Today takes only public or followers (server/events/validate.js) and refuses anything else, before it looks
+            // an Idempotency-Key up.
             if (body.visibility != null && !['public', 'followers'].includes(body.visibility)) return json(400, { code: 'today.invalid', field: 'visibility', message: 'visibility must be public or followers' });
-            return json(201, { event: { id: `evt_${String(state.todayRequests.length).padStart(26, '0')}`, ...body } });
+            if (key && state.todayKeys.has(key)) return json(200, { event: state.todayKeys.get(key) });
+            const event = { id: `evt_${String(state.todayRequests.length).padStart(26, '0')}`, ...body };
+            if (key) state.todayKeys.set(key, event);
+            state.todayEvents = (state.todayEvents || 0) + 1;
+            if (hooked && hooked.delayMs) await new Promise((r) => setTimeout(r, hooked.delayMs));
+            return json(201, { event });
         }
         if (p === '/launch') {
             res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });

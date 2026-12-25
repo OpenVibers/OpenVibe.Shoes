@@ -123,7 +123,7 @@ Only names in code and docs; values live in `/etc/openvibe/shoes.env` (see [.env
   `SHOES_EBAY_CLIENT_ID`, `SHOES_EBAY_CLIENT_SECRET`, `SHOES_EBAY_MARKETPLACE`, `SHOES_EBAY_CATEGORY_ID`,
   `SHOES_EBAY_LIMIT`.
 - **Watch:** `SHOES_WATCH_URL`, `SHOES_WATCH_INTERNAL_URL`, `SHOES_WATCH_EVERY_SEC`.
-- **Today:** `SHOES_TODAY_URL`, `SHOES_TODAY_INTERNAL_URL`.
+- **Today:** `SHOES_TODAY_URL`, `SHOES_TODAY_INTERNAL_URL`, `SHOES_FOLLOWS` (follow a brand or a collaborator, off by default).
 - **Jobs:** `SHOES_OFFERS_INTERVAL_MS`, `SHOES_DROPS_INTERVAL_MS`, `SHOES_EBAY_INTERVAL_MS`.
 
 ## Run it

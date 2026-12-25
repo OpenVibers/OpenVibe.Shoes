@@ -12,6 +12,7 @@
  *   /drops                    the official release calendar, with "remind me" on Today
  *   /drops/:id/remind         POST: put the release on the person's Today agenda
  *   /watches                  a signed-in person's watches
+ *   /follows                  the brands and collaborators a person follows, their new drops, "Add to Today" (SHOES_FOLLOWS)
  *   /developers               the API
  *   /robots.txt, /sitemap.xml, /llms.txt, /llms-full.txt
  */
@@ -27,38 +28,9 @@ const productCatalog = require('../product-catalog');
 // markup. A page with a Share button needs the shared navbar, which loads the sheet on the first press.
 const SHARE_HEAD = `<link rel="stylesheet" href="${require('openvibe-shared/serve').url('ov-share.css')}"><script src="${require('openvibe-shared/serve').url('ov-share.js')}" defer></script>`;
 
-const DAY_MS = 86400_000;
-
-// Who sees a drop reminder on Today. 'followers' keeps it off the person's public schedule (Today's public agenda,
-// channel page and feeds list only 'public' events), so the shoes a person means to buy are not shown to everyone.
-// It is not private: Today puts a followers event on the agenda, calendar feed and brief of every person who follows
-// its owner (OpenVibe.Today server/agenda.js), and Today has nothing narrower (server/events/validate.js takes only
-// 'public' or 'followers'). So /drops says so before "Remind me" (DROP_REMINDER_AUDIENCE in server/views) and the
-// notice repeats it after.
-const DROP_REMINDER_VISIBILITY = 'followers';
-
-/**
- * The Today event for a drop whose release page states a raffle that has not closed yet: it starts when the raffle
- * opens (now, when it is already open) and ends when it closes, where Today allows (within a day). A reminder at the
- * release time would come after the raffle closed. Null when the drop has no such raffle.
- */
-function raffleReminder(drop, now) {
-    const e = drop.entry;
-    const opens = Date.parse((e && e.opens_at) || '');
-    const closes = Date.parse((e && e.closes_at) || '');
-    if (!Number.isFinite(opens) || !Number.isFinite(closes) || closes <= now) return null;
-    const starts = Math.max(opens, now);
-    const iso = (ms) => new Date(ms).toISOString();
-    return {
-        kind: 'event',
-        title: `Raffle: ${drop.brand} ${drop.model}`.slice(0, 120),
-        description: `${drop.colourway ? `${drop.colourway}. ` : ''}The raffle closes ${iso(closes)}${e.who ? `; who can enter: ${e.who}` : ''}. Enter on the official page: ${e.url || drop.source_url}. Release: ${drop.release_at}. Listed by ${drop.source_name}; read ${drop.fetched_at}. Shoes never enters raffles.`.slice(0, 1000),
-        starts_at: iso(starts),
-        ...(closes - starts <= DAY_MS ? { ends_at: iso(closes) } : {}),
-        tz: 'UTC',
-        visibility: DROP_REMINDER_VISIBILITY,
-    };
-}
+// A raffle drop's reminder is the raffle's window, and every drop reminder goes to Today as 'followers'
+// (DROP_REMINDER_VISIBILITY, server/domain/drops.js): here and for a follow's reminders.
+const { raffleReminder, DROP_REMINDER_VISIBILITY } = require('../domain/drops');
 
 const SORTS = new Set(['recent', 'drop', 'price', 'price_desc', 'popular', 'name']);
 const PER_PAGE = 24;
@@ -71,6 +43,7 @@ function createPageRoutes(ctx) {
     const signedIn = (req) => req.viewer && req.viewer.kind === 'user' && req.viewer.subject;
     const base = () => String(config.baseUrl).replace(/\/+$/, '');
     const noticeOf = (req) => (typeof req.query.notice === 'string' ? req.query.notice.slice(0, 240) : null);
+    const followsOn = () => Boolean(config.follows && config.follows.enabled);
     const guardOrigin = (req, res) => {
         if (req.viewer && req.viewer.kind === 'user' && req.viewer.token && !sameOrigin(req, base())) {
             page(req, res, { title: 'Not from this site', body: views.signIn({ title: 'That came from somewhere else', next: '/' }), active: '/' }, 403);
@@ -284,7 +257,7 @@ function createPageRoutes(ctx) {
         return page(req, res, {
             title: 'The drops calendar',
             description: 'Official shoe release dates, each cited to the brand\'s or store\'s own public release page, with a reminder on OpenVibe.Today. Raffle entries are never automated.',
-            body: views.drops({ drops: list, signedIn: Boolean(signedIn(req)), notice: noticeOf(req) }),
+            body: views.drops({ drops: list, signedIn: Boolean(signedIn(req)), notice: noticeOf(req), followsOn: followsOn() }),
             active: '/drops',
             index: true,
         });
@@ -314,6 +287,8 @@ function createPageRoutes(ctx) {
             visibility: DROP_REMINDER_VISIBILITY,
         };
         const out = await upstreams.createTodayEvent(event, { token: req.viewer.token });
+        // Noted whether or not follows are on, so a release reminded before they are turned on is not added again then.
+        if (out.ok) await ctx.follows.noteReminded(req.viewer.subject, drop, out.event && out.event.id).catch((err) => ctx.log.warn('[Shoes] a reminder was not noted for follows:', err.message));
         const notice = !out.ok ? `Could not add it to Today: ${out.detail}`
             : raffle ? `The raffle is on your OpenVibe.Today agenda, from when it opens to when it closes. ${views.DROP_REMINDER_AUDIENCE} Enter it yourself on the official page; Shoes never enters it.`
                 : `The drop is on your OpenVibe.Today agenda. ${views.DROP_REMINDER_AUDIENCE} Today carries the reminder; Shoes never enters the raffle.`;
@@ -376,6 +351,47 @@ function createPageRoutes(ctx) {
             body: views.watchPage({ watch: out.watch, mine: out.mine, audience }),
             active: '/watches', head: SHARE_HEAD, robots: 'noindex, nofollow',
         });
+    });
+
+    // Follow a brand or a collaborator (SHOES_FOLLOWS, off by default: until then these paths are not found). Matching
+    // drops go on Today only when the person presses the button, with their own token (server/follows.js).
+    r.get('/follows', async (req, res, next) => {
+        if (!followsOn()) return next();
+        const who = signedIn(req);
+        const [mine, matches] = who ? await Promise.all([ctx.follows.list(who), ctx.follows.matches(who)]) : [[], []];
+        return page(req, res, {
+            title: 'Brands and collaborators you follow',
+            description: 'Follow a shoe brand or a collaborator and put its new official drops on your OpenVibe.Today agenda.',
+            body: views.follows({ follows: mine, matches, signedIn: Boolean(who), notice: noticeOf(req) }),
+            active: '/drops', robots: 'noindex, nofollow',
+        });
+    });
+    r.post('/follows', async (req, res, next) => {
+        if (!followsOn()) return next();
+        if (!signedIn(req)) return res.redirect(302, '/auth/login?next=%2Ffollows');
+        if (!guardOrigin(req, res)) return;
+        const out = await ctx.follows.add(req.viewer.subject, String(req.body.kind || ''), req.body.name);
+        return res.redirect(302, `/follows?notice=${encodeURIComponent(out.detail)}`);
+    });
+    r.post('/follows/remind', async (req, res, next) => {
+        if (!followsOn()) return next();
+        if (!signedIn(req)) return res.redirect(302, '/auth/login?next=%2Ffollows');
+        if (!guardOrigin(req, res)) return;
+        const out = await ctx.follows.remind(req.viewer.subject, req.viewer.token);
+        const said = [
+            out.added ? `${out.added} drop${out.added === 1 ? ' is' : 's are'} now on your OpenVibe.Today agenda. ${views.DROP_REMINDER_AUDIENCE}` : '',
+            out.waiting ? `${out.waiting} still being added; try again in a few minutes.` : '',
+            out.failed ? `${out.failed} could not be added: ${out.detail}` : '',
+            out.more ? `${out.more} more: press again.` : '',
+        ].filter(Boolean).join(' ') || 'Nothing new to add: every matching drop is already on your agenda.';
+        return res.redirect(302, `/follows?notice=${encodeURIComponent(said)}`);
+    });
+    r.post('/follows/:id/remove', async (req, res, next) => {
+        if (!followsOn()) return next();
+        if (!signedIn(req)) return res.redirect(302, '/auth/login?next=%2Ffollows');
+        if (!guardOrigin(req, res)) return;
+        await ctx.follows.remove(req.viewer.subject, req.params.id);
+        return res.redirect(302, `/follows?notice=${encodeURIComponent('Unfollowed. Drops already on your agenda stay there.')}`);
     });
 
     r.get('/developers', (req, res) => page(req, res, {

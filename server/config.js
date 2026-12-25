@@ -109,6 +109,9 @@ function load(env = process.env) {
             internalUrl: trim(env.SHOES_TODAY_INTERNAL_URL || 'http://127.0.0.1:5100'),
         },
 
+        // Follow a brand or a collaborator, and put its matching drops on Today (plan Find step 5). Off until reviewed.
+        follows: { enabled: bool(env.SHOES_FOLLOWS) },
+
         // The jobs. Each refuses to start under SHOES_DRILL; tests call their runOnce().
         jobs: {
             offersIntervalMs: Math.max(60_000, int(env.SHOES_OFFERS_INTERVAL_MS, 30 * 60_000)),

@@ -1,6 +1,6 @@
 'use strict';
 /**
- * ADR-033: Shoes' part of an account export (a person's watches) and of a deletion, applied through
+ * ADR-033: Shoes' part of an account export (a person's watches and follows) and of a deletion, applied through
  * /internal/events with a stand-in Network. A deletion erases the person's watches and leaves other people's and
  * the network's catalogue alone. A redelivery changes nothing; a bad signature and a proxied request are refused.
  */
@@ -52,6 +52,12 @@ async function startNetworkStub() {
              VALUES ($1, $2, 'price', 'nike-air-max-90', '10.5', 90, 'USD', 'active'), ($3, $4, 'link', NULL, NULL, NULL, 'USD', 'active')`,
             [watchA, A, watchB, B],
         );
+        // A's and B's follows, and a followed release Shoes put on A's Today agenda (SHOES_FOLLOWS).
+        await db.exec(
+            `INSERT INTO shoe_follows (id, subject, kind, name, name_key) VALUES ($1, $2, 'brand', 'Timberland', 'timberland'), ($3, $4, 'collaborator', 'Sonic', 'sonic')`,
+            [`shfw_${ids.ulid()}`, A, `shfw_${ids.ulid()}`, B],
+        );
+        await db.exec("INSERT INTO shoe_follow_reminders (subject, release_key, idem_key, status) VALUES ($1, 'r1', 'shoes-follow-1', 'sent')", [A]);
 
         await check('an export carries only A\'s watches', async () => {
             const res = await t.get('/internal/events', { method: 'POST', body: bodyOf(exportEvent), headers: { 'Content-Type': 'application/json', ...signDeliveryHeaders(bodyOf(exportEvent), SECRET) } });
@@ -61,9 +67,11 @@ async function startNetworkStub() {
             assert.ok(part, 'the part was pushed to Network');
             assert.strictEqual(part.auth, 'Bearer tok_shoes');
             assert.strictEqual(part.body.subject, A);
-            assert.deepStrictEqual(part.body.files.map((f) => f.name), ['watches.json']);
+            assert.deepStrictEqual(part.body.files.map((f) => f.name), ['watches.json', 'follows.json', 'follow-reminders.json']);
             const watches = part.body.files[0].content;
             assert.deepStrictEqual(watches.map((w) => w.id), [watchA]);
+            assert.deepStrictEqual(part.body.files[1].content.map((f) => f.name), ['Timberland']);
+            assert.deepStrictEqual(part.body.files[2].content.map((r) => r.release_key), ['r1']);
         });
 
         await check('a deletion erases A\'s watches and confirms with counts; B stays', async () => {
@@ -72,6 +80,9 @@ async function startNetworkStub() {
             assert.strictEqual(res.json().outcome, 'erased');
             assert.strictEqual(Number(await db.value('SELECT COUNT(*)::int AS n FROM shoe_watches WHERE subject = $1', [A])), 0);
             assert.strictEqual(Number(await db.value('SELECT COUNT(*)::int AS n FROM shoe_watches WHERE subject = $1', [B])), 1);
+            assert.strictEqual(Number(await db.value('SELECT COUNT(*)::int AS n FROM shoe_follows WHERE subject = $1', [A])), 0);
+            assert.strictEqual(Number(await db.value('SELECT COUNT(*)::int AS n FROM shoe_follow_reminders WHERE subject = $1', [A])), 0);
+            assert.strictEqual(Number(await db.value('SELECT COUNT(*)::int AS n FROM shoe_follows WHERE subject = $1', [B])), 1);
             const confirmation = stub.calls.find((c) => c.url === `/internal/account-deletions/${DEL}/confirmations`);
             assert.ok(confirmation, 'the confirmation was sent');
             assert.ok(confirmation.body.erased.shoe_watches >= 1);

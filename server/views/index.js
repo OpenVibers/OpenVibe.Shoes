@@ -10,6 +10,7 @@
  *   shoe({ model, offers, history, curve, facts, signedIn })
  *   drops({ drops, signedIn, notice })
  *   watches({ watches, signedIn })
+ *   follows({ follows, matches, signedIn, notice })
  *   developers({ baseUrl })
  *   signIn({ title, next })
  *   notFound()
@@ -23,8 +24,8 @@ const rooms = require('openvibe-shared/rooms');
 const { esc, icon, card, rail } = kit;
 const ROOM = rooms.get('shoes');
 const SITE = 'Open.Shoes';
-// Who sees a drop reminder once it is on Today (server/http/pages.js sends it as 'followers', the narrowest Today
-// offers): said on /drops before "Remind me" and in the notice after it.
+// Who sees a drop reminder once it is on Today (DROP_REMINDER_VISIBILITY in server/domain/drops.js is 'followers', the
+// narrowest Today offers): said on /drops before "Remind me" and on /follows before "Add to Today", and in the notice after.
 const DROP_REMINDER_AUDIENCE = 'On Today it is seen by you and by the people who follow you, not on your public schedule.';
 const money = (n, cur = 'USD') => {
     if (n == null || n === '') return '—';
@@ -429,7 +430,7 @@ function dropFacts(d, now = Date.now()) {
     return lines.join('');
 }
 
-function drops({ drops: list = [], signedIn = false, notice = null, now = Date.now() } = {}) {
+function drops({ drops: list = [], signedIn = false, notice = null, now = Date.now(), followsOn = false } = {}) {
     const upcoming = groupDrops(list.filter((d) => Date.parse(d.release_at) >= now - 3600_000));
     const byDay = new Map();
     for (const d of upcoming) {
@@ -442,6 +443,7 @@ function drops({ drops: list = [], signedIn = false, notice = null, now = Date.n
 <div class="sh-page-h"><p class="sh-kicker">The drops calendar</p>${kit.pageHead({ title: `Dropping this week and after`, icon: 'shoe', back: { href: '/', label: 'Home' } , lede: `Official release dates only, each read from the brand's or the store's own public release page, with the page and the time it was read. ${next7.length} release${next7.length === 1 ? '' : 's'} in the next seven days.` })}</div>
 ${notice ? `<div class="sh-notice" role="status">${esc(notice)}</div>` : ''}
 <p class="sh-fine"><b>Never automated entries.</b> Shoes shows the official page and can put a reminder on your Today agenda. ${esc(DROP_REMINDER_AUDIENCE)} It does not enter raffles or draws; stores' terms forbid bots. Reservations only where a store offers them officially.</p>
+${followsOn ? `<p class="sh-follow-cta"><a class="sh-btn sh-btn-quiet" href="/follows">${icon('bell')} Follow a brand or a collaborator</a></p>` : ''}
 ${upcoming.length ? [...byDay.entries()].map(([day, rows]) => `<section class="sh-drop-day" aria-labelledby="sh-day-${esc(day)}"><h2 id="sh-day-${esc(day)}" class="ovk-titled">${sectionIcon('calendar')}${esc(dayLong(rows[0].release_at))}</h2><ul class="sh-drops">${rows.map((d) => `<li class="sh-drop" id="drop-${esc(d.id)}"><div><b>${esc(d.brand)} ${esc(d.model)}${d.collaborator ? ` with ${esc(d.collaborator)}` : ''}</b>${d.colourway ? ` <span class="sh-colour">${esc(d.colourway)}</span>` : ''}<span class="sh-drop-meta">${esc(clock(d.release_at))} UTC · ${d.price != null ? money(d.price, d.currency) : 'price not stated'}${d.sizes.length ? ` · ${d.sizes.length} sizes` : ''}</span>${dropFacts(d, now)}<span class="sh-drop-src">${sourceLine(d.source_name, d.source_url)} · read ${esc(dayShort(d.fetched_at))}</span></div>${signedIn ? `<form method="post" action="/drops/${encodeURIComponent(d.id)}/remind"><button class="sh-btn sh-btn-quiet" type="submit">${icon('bell')} Remind me</button></form>` : `<a class="sh-btn sh-btn-quiet" href="/auth/login?next=${encodeURIComponent('/drops')}">${icon('bell')} Sign in to be reminded</a>`}</li>`).join('')}</ul></section>`).join('') : `<div class="sh-empty"><h2 class="ovk-titled">${sectionIcon('calendar')}No release is listed right now</h2><p>The release pages answered but published no dated release in the window. The calendar fills on the next read.</p></div>`}
 </div>`;
     return body;
@@ -460,6 +462,25 @@ ${notice ? `<div class="sh-notice" role="status">${esc(notice)}</div>` : ''}
 ${list.length ? `<div class="sh-table-wrap"><table class="sh-table"><caption>Your watches, newest first</caption><thead><tr><th scope="col">Kind</th><th scope="col">What</th><th scope="col">Size</th><th scope="col">Below</th><th scope="col">Status</th><th scope="col">Created</th><th scope="col"></th></tr></thead><tbody>${list.map((w) => `<tr><td>${link(`/watches/${encodeURIComponent(w.id)}`, w.kind)}</td><td>${w.slug ? link(`/shoe/${encodeURIComponent(w.slug)}`, w.slug) : w.source_url ? `<a href="${esc(w.source_url)}" rel="noopener nofollow">${esc(w.source_url)}</a>` : '—'}${w.note ? `<br><small>${esc(w.note)}</small>` : ''}</td><td>${w.size ? esc(w.size) : 'any'}</td><td>${w.threshold != null ? money(w.threshold, w.currency) : '—'}</td><td>${esc(w.status)}${w.remote_id ? `<br><small>Watch ${esc(w.remote_id)}</small>` : ''}</td><td>${esc(dayShort(w.created_at))}</td><td><button type="button" class="sh-btn sh-btn-quiet" data-ov-share-sheet data-kind="watch" data-id="${esc(w.id)}" data-title="${esc(w.kind === 'price' ? 'Price watch' : 'Listing watch')}">Share</button></td></tr>`).join('')}</tbody></table></div>` : kit.empty({ icon: 'bell', title: 'No watch yet', text: 'Open a shoe and set the price for your size, or paste a listing link on the home page.', action: { href: '/shoes', label: 'Find a shoe', icon: 'search' } })}
 </div>`;
     return body;
+}
+
+// ── Follows (SHOES_FOLLOWS) ─────────────────────────────────
+/** The brands and collaborators a person follows, their upcoming drops, and one "Add to Today" for the new ones. */
+function follows({ follows: list = [], matches = [], signedIn = false, notice = null } = {}) {
+    const head = `<div class="sh-page-h"><p class="sh-kicker">Follows</p>${kit.pageHead({ title: 'Brands and collaborators you follow', icon: 'shoe', back: { href: '/drops', label: 'Drops' }, lede: 'Follow a brand or a collaborator. Its new official drops show here, and one press puts them on your OpenVibe.Today agenda. Shoes never enters a raffle.' })}</div>`;
+    if (!signedIn) return `<div class="sh-wrap sh-page">${head}<p><a class="sh-btn" href="/auth/login?next=%2Ffollows">Sign in with OpenVibe</a></p></div>`;
+    const pending = matches.filter((m) => m.on_today !== 'sent').length;
+    const state = { sent: 'on your Today agenda', sending: 'being added to Today' };
+    return `<div class="sh-wrap sh-page">${head}
+${notice ? `<div class="sh-notice" role="status">${esc(notice)}</div>` : ''}
+<section class="sh-sec sh-card" aria-labelledby="sh-follow-new"><h2 id="sh-follow-new" class="ovk-titled">${sectionIcon('bell')}Follow</h2>
+<form class="sh-form sh-form-inline" method="post" action="/follows"><label class="sh-field"><span>What</span><select name="kind"><option value="brand">A brand</option><option value="collaborator">A collaborator</option></select></label><label class="sh-field"><span>Name</span><input name="name" maxlength="80" required autocomplete="off" placeholder="Timberland"></label><button class="sh-btn" type="submit">Follow</button></form>
+${list.length ? `<ul class="sh-follows">${list.map((f) => `<li><span>${esc(f.name)} <small>${f.kind}</small></span><form method="post" action="/follows/${encodeURIComponent(f.id)}/remove"><button class="sh-btn sh-btn-quiet" type="submit" aria-label="Unfollow ${esc(f.name)}">Unfollow</button></form></li>`).join('')}</ul>` : '<p class="sh-fine">You follow nothing yet.</p>'}</section>
+<section class="sh-sec" aria-labelledby="sh-follow-drops"><h2 id="sh-follow-drops" class="ovk-titled">${sectionIcon('calendar')}Their upcoming drops</h2>
+${matches.length ? `${pending ? `<p class="sh-fine">${esc(DROP_REMINDER_AUDIENCE)}</p><form class="sh-follow-cta" method="post" action="/follows/remind"><button class="sh-btn" type="submit">${icon('bell')} Add ${pending} to Today</button></form>` : '<p class="sh-fine">Every one is on your Today agenda.</p>'}
+<ul class="sh-drops">${matches.map((d) => `<li class="sh-drop"><div><b>${esc(d.brand)} ${esc(d.model)}${d.collaborator ? ` with ${esc(d.collaborator)}` : ''}</b>${d.colourway ? ` <span class="sh-colour">${esc(d.colourway)}</span>` : ''}<span class="sh-drop-meta">${esc(dayLong(d.release_at))} · ${esc(clock(d.release_at))} UTC · ${state[d.on_today] || 'not on Today yet'}</span><span class="sh-drop-src">${sourceLine(d.source_name, d.source_url)}</span></div></li>`).join('')}</ul>`
+        : kit.empty({ icon: 'calendar', title: 'No upcoming drop matches yet', text: 'When a release page lists a drop by a name you follow, it shows here.', action: { href: '/drops', label: 'The drops calendar', icon: 'calendar' } })}</section>
+</div>`;
 }
 
 // ── One watch (its owner's, or a shared one) ────────────────
@@ -555,4 +576,4 @@ function sizesPage({ brand, system, size, asked, result }) {
         + '<p><a href="/kids/measure">Measure a foot at home</a><span aria-hidden="true"> · </span><a href="/shoes">Find a shoe and its sizes in stock</a></p></main>';
 }
 
-module.exports = { DROP_REMINDER_AUDIENCE, sizesPage, leadPrices, watchForm, home, shoesIndex, shoe, drops, dropFacts, watches, watchPage, watchGate, track, developers, signIn, notFound, modelCard, dropCard, groupDrops, money, historyChart, curveBars, offersTable, expansionPage };
+module.exports = { DROP_REMINDER_AUDIENCE, sizesPage, leadPrices, watchForm, home, shoesIndex, shoe, drops, dropFacts, watches, follows, watchPage, watchGate, track, developers, signIn, notFound, modelCard, dropCard, groupDrops, money, historyChart, curveBars, offersTable, expansionPage };
