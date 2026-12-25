@@ -165,7 +165,11 @@ function createPageRoutes(ctx) {
         const nickname = typeof req.body.nickname === 'string' ? req.body.nickname.trim().slice(0, 40) : '';
         const size = typeof req.body.size === 'string' ? req.body.size.trim().slice(0, 16) : '';
         const stage = req.body.stage === 'toddler' ? 'toddler' : req.body.stage === 'child' ? 'child' : '';
-        if (req.body.consent !== 'yes' || !size || !stage) return res.redirect(302, `/kids?notice=${encodeURIComponent('Choose a current size and stage, then opt in to add a reminder.')}`);
+        // The consent names the audience it was given for. A form opened before the reminder went to followers
+        // still posts consent=yes, which meant "private"; that is not consent to followers, so nothing is written
+        // and the person is asked to opt in again on the current form.
+        if (req.body.consent === 'yes') return res.redirect(302, `/kids?notice=${encodeURIComponent('Nothing was added. Reminders now go to Today where people who follow you can see them; read the form again and opt in if that is fine.')}`);
+        if (req.body.consent !== 'followers' || !size || !stage) return res.redirect(302, `/kids?notice=${encodeURIComponent('Choose a current size and stage, then opt in to add a reminder.')}`);
         const due = new Date();
         due.setUTCDate(1);
         due.setUTCMonth(due.getUTCMonth() + (stage === 'toddler' ? 3 : 6));
