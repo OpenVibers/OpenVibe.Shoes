@@ -5,6 +5,9 @@
  * only public events on a person's public schedule (its agenda, channel page and feeds), so the drops a person means
  * to buy stay off it. Both reminders say so: the release-time one and a raffle's window. `followers` is one of the two
  * values Today takes (public, followers); anything else Today refuses, and the reminder would not be added at all.
+ * `followers` is not private: Today puts it on the agenda, calendar feed and brief of everyone who follows the person
+ * (OpenVibe.Today server/agenda.js). So /drops tells the person that before "Remind me", and the notice repeats it;
+ * neither may call it private or only theirs.
  */
 const { boot, check, done } = require('./helpers/boot');
 const { assert, equal } = require('./helpers/check');
@@ -37,6 +40,17 @@ const TODAY_VISIBILITIES = ['public', 'followers'];
             equal(sent.visibility, 'followers');
             assert(TODAY_VISIBILITIES.includes(sent.visibility), 'a value Today takes');
             assert(notice.includes('not on your public schedule'), notice);
+            assert(notice.includes('by you and by the people who follow you'), `the notice says followers see it: ${notice}`);
+            assert(!/private|only you/i.test(notice), notice);
+        });
+
+        await check('/drops says who sees a reminder before "Remind me" is pressed', async () => {
+            await t.ctx.catalogue.upsertDrop({ ...shoe, sourceKey: 'listed', releaseAt: at(48 * HOUR) });
+            const res = await t.get('/drops', { as: user });
+            equal(res.status, 200);
+            const html = res.text;
+            assert(html.includes('Remind me'), 'the button is there');
+            assert(html.includes('seen by you and by the people who follow you'), 'the page says followers see a reminder');
         });
 
         await check('a raffle reminder is for followers, not the public schedule', async () => {
@@ -47,6 +61,7 @@ const TODAY_VISIBILITIES = ['public', 'followers'];
             assert(sent.title.startsWith('Raffle: '), sent.title);
             equal(sent.visibility, 'followers');
             assert(notice.includes('not on your public schedule'), notice);
+            assert(notice.includes('by you and by the people who follow you'), `the notice says followers see it: ${notice}`);
         });
     } finally {
         await t.close();

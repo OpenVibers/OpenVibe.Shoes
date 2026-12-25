@@ -31,7 +31,10 @@ const DAY_MS = 86400_000;
 
 // Who sees a drop reminder on Today. 'followers' keeps it off the person's public schedule (Today's public agenda,
 // channel page and feeds list only 'public' events), so the shoes a person means to buy are not shown to everyone.
-// Today takes 'public' or 'followers' (OpenVibe.Today server/events/validate.js).
+// It is not private: Today puts a followers event on the agenda, calendar feed and brief of every person who follows
+// its owner (OpenVibe.Today server/agenda.js), and Today has nothing narrower (server/events/validate.js takes only
+// 'public' or 'followers'). So /drops says so before "Remind me" (DROP_REMINDER_AUDIENCE in server/views) and the
+// notice repeats it after.
 const DROP_REMINDER_VISIBILITY = 'followers';
 
 /**
@@ -306,8 +309,8 @@ function createPageRoutes(ctx) {
         };
         const out = await upstreams.createTodayEvent(event, { token: req.viewer.token });
         const notice = !out.ok ? `Could not add it to Today: ${out.detail}`
-            : raffle ? 'The raffle is on your OpenVibe.Today agenda, from when it opens to when it closes, and not on your public schedule. Enter it yourself on the official page; Shoes never enters it.'
-                : 'The drop is on your OpenVibe.Today agenda, not on your public schedule. Today carries the reminder; Shoes never enters the raffle.';
+            : raffle ? `The raffle is on your OpenVibe.Today agenda, from when it opens to when it closes. ${views.DROP_REMINDER_AUDIENCE} Enter it yourself on the official page; Shoes never enters it.`
+                : `The drop is on your OpenVibe.Today agenda. ${views.DROP_REMINDER_AUDIENCE} Today carries the reminder; Shoes never enters the raffle.`;
         return res.redirect(302, `/drops?notice=${encodeURIComponent(notice)}`);
     });
 
