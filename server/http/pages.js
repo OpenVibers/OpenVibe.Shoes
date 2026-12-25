@@ -143,6 +143,19 @@ function createPageRoutes(ctx) {
             jsonLd: [{ '@type': 'HowTo', name: 'Find a lace length that fits your lacing', step: ['Count eyelet pairs on one shoe.', 'Measure horizontal and vertical spacing in centimeters.', 'Choose a lacing pattern and tie-end length.', 'Compare the rounded estimate with your current lace.'].map((text) => ({ '@type': 'HowToStep', text })) }, ...expansionFaq('Is this lace length exact?', 'No. It is an estimate from your measurements; compare it with a lace that fits your shoe.') ] });
     });
 
+    // A size on one maker's own chart (plan 218). The same lookup as GET /api/v1/sizes/convert.
+    r.get('/sizes', (req, res) => {
+        const brand = Object.hasOwn(productCatalog.SIZE_SYSTEMS, req.query.brand) ? req.query.brand : 'nike';
+        const system = typeof req.query.system === 'string' ? req.query.system.slice(0, 20) : '';
+        const size = typeof req.query.size === 'string' ? req.query.size.trim().slice(0, 8) : '';
+        const asked = Boolean(system || size);
+        const result = asked ? productCatalog.sizeConvert({ brand, system, size }) : null;
+        return page(req, res, {
+            title: 'Compare shoe sizes', description: 'Read one shoe size in US, UK, EU and CM on the maker’s own chart, with its source. An estimate, not a confirmed fit or stock.',
+            body: views.sizesPage({ brand, system, size, asked, result }), active: '/shoes', index: !asked, robots: asked ? 'noindex, follow' : undefined,
+        });
+    });
+
     r.get('/kids/measure', (req, res) => page(req, res, { title: 'Printable foot measuring ruler', description: 'Print at actual size, verify the 10 cm calibration line, and measure each foot.', body: views.expansionPage({ kind: 'measure' }), active: '/kids', index: true,
         jsonLd: [{ '@type': 'HowTo', name: 'Measure a child’s foot at home', step: ['Print at 100% / Actual Size.', 'Verify the 10 cm calibration mark.', 'Measure the longest toe while the child is standing.', 'Use the larger foot measurement with the chosen brand’s chart.'].map((text) => ({ '@type': 'HowToStep', text })) }] }));
 
