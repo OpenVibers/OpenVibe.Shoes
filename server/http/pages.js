@@ -173,8 +173,10 @@ function createPageRoutes(ctx) {
         due.setUTCDate(Math.min(new Date().getUTCDate(), days));
         due.setUTCHours(9, 0, 0, 0);
         const display = nickname ? `${nickname}: ` : '';
-        const out = await upstreams.createTodayEvent({ kind: 'event', title: `Remeasure ${display}kids’ feet`.slice(0, 120), description: `Current shoe size: ${size}. Recheck both feet and compare with the shoe maker’s chart. This reminder contains no birthday.`, starts_at: due.toISOString(), tz: 'UTC', visibility: 'private' }, { token: req.viewer.token });
-        const notice = out.ok ? `Private reminder added for ${due.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}.` : `Today could not add the reminder: ${out.detail}`;
+        // Today has no private event: it takes public or followers (followers see it on their agenda), so the
+        // reminder goes as followers and the form says who sees it.
+        const out = await upstreams.createTodayEvent({ kind: 'event', title: `Remeasure ${display}kids’ feet`.slice(0, 120), description: `Current shoe size: ${size}. Recheck both feet and compare with the shoe maker’s chart. This reminder contains no birthday.`, starts_at: due.toISOString(), tz: 'UTC', visibility: 'followers' }, { token: req.viewer.token });
+        const notice = out.ok ? `Reminder added to Today for ${due.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}. People who follow you on Today can see it.` : `Today could not add the reminder: ${out.detail}`;
         return res.redirect(302, `/kids?notice=${encodeURIComponent(notice)}`);
     });
 

@@ -47,7 +47,7 @@ pasted Marketplace link is handed to Watch, which applies its own fetch rules.
 | `/sizes` | one shoe size in every system on the maker's own cited chart (Nike so far), marked an estimate, not a confirmed fit or stock |
 | `/socks` | brand-specific size conversion and use/material guidance |
 | `/care` | maker-cited care notes by material, with unknown compatibility stated clearly |
-| `/kids` · `/kids/measure` | manufacturer charts, a calibrated printable ruler, and an opt-in private Today remeasure reminder |
+| `/kids` · `/kids/measure` | manufacturer charts, a calibrated printable ruler, and an opt-in Today remeasure reminder that the person's Today followers can see |
 | `/api/openapi.json` | the OpenAPI 3.1 document |
 
 All pages are server-rendered through `openvibe-shared/shell` and the room kit (`rooms.js`, `kit.card`,
