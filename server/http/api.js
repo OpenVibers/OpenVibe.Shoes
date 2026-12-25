@@ -5,7 +5,7 @@
  *
  *   GET    /shoes?q&brand&size&condition&store&sort&page&limit   public search, with facets
  *   GET    /shoes/:slug                                          offers, own history, size curve, cited facts
- *   GET    /shoes/:slug/price?size=&condition=                   the lowest all-in price (a Watch polls this)
+ *   GET    /shoes/:slug/price?size=&condition=                   the lowest fresh all-in price, shipping stated (a Watch polls this)
  *   GET    /drops?from&to                                        official release dates, soonest first
  *   GET    /drops/:id                                            one release
  *   GET    /me/watches                                           the signed-in person's watches
@@ -93,7 +93,13 @@ function createApi(ctx) {
         const condition = CONDITIONS.has(req.query.condition) ? req.query.condition : null;
         const out = await catalogue.priceFor(model.id, { size, condition });
         res.set('Cache-Control', 'no-store');
-        return res.json({ slug, size, condition, price: out.price, currency: 'USD', checked_at: out.checked_at, offers: out.offers });
+        // `price` is what a Watch compares with the person's number: fresh and all-in with the shipping stated, or null.
+        // An offer without stated shipping shows its listed price beside it, never in it.
+        return res.json({
+            slug, size, condition, price: out.price, price_basis: 'all_in_stated_shipping', currency: 'USD',
+            checked_at: out.checked_at, offers: out.offers, listed_without_shipping: out.listed_without_shipping,
+            offers_without_shipping: out.offers_without_shipping, stale_offers: out.stale_offers,
+        });
     });
 
     // One catalog envelope for every product kind. Until a cited and permitted feed is configured, accessories

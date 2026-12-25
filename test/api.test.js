@@ -9,7 +9,8 @@ const { boot, check, done } = require('./helpers/boot');
 const { assert, equal } = require('./helpers/check');
 
 (async () => {
-    const t = await boot();
+    // The fixture's offers were checked on 10-31; on today's clock they would all be stale and out of the Watch price.
+    const t = await boot({ now: () => Date.parse('2026-10-31T22:00:00Z') });
     try {
         await t.ctx.jobs.offers.runOnce({ pages: 2 });
         await t.ctx.jobs.drops.runOnce();

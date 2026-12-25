@@ -173,6 +173,8 @@ function watchForm({ model, sizes, signedIn, next, priced = true }) {
         // No price yet: the watch waits for the first one (12-16, UI note #1376: the same form as a priced shoe, nothing saying so).
         + (priced ? `<p>Watch the all-in price. Shoes hands the watch to OpenVibe.Watch, which carries the alert to your notifications.</p>`
             : `<p>No store has a price for this shoe yet. The watch waits for the first one and tells you when a price comes in below yours; OpenVibe.Watch carries the alert to your notifications.</p>`)
+        // What the alert counts (12-23, UI notes #1339 and #2227): unknown shipping is not free, an old quote is not today's.
+        + `<p class="sh-muted">Only fresh offers that state their shipping count, in the size and condition you pick. An offer with no shipping stated, or a stale one, never sets off the alert.</p>`
         + `<div class="sh-form-row"><label>Lowest all-in price <input type="number" name="threshold" min="1" max="100000" step="0.01" required placeholder="90"></label>`
         + `<label>Size <select name="size"><option value="">Any size</option>${sizes.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join('')}</select></label>`
         + `<label>Condition <select name="condition"><option value="">Any</option><option value="new">New</option><option value="used">Used</option><option value="deadstock">Deadstock</option></select></label>`
@@ -487,7 +489,7 @@ function developers({ baseUrl = 'https://open.shoes' } = {}) {
     const rows = [
         ['GET', '/api/v1/shoes?q&brand&size&condition&store&sort&page', 'Search the catalogue. `sort`: recent, drop, price, price_desc, popular, name. The answer carries the facets.'],
         ['GET', '/api/v1/shoes/:slug', 'One model: its offers, its daily price history, the size-price curve and the cited facts.'],
-        ['GET', '/api/v1/shoes/:slug/price?size=&condition=', 'The lowest all-in price for a model (and size), for a Watch to poll.'],
+        ['GET', '/api/v1/shoes/:slug/price?size=&condition=', 'The lowest fresh all-in price for a model (and exact size and condition), for a Watch to poll. Only offers that state their shipping count.'],
         ['GET', '/api/v1/drops?from&to', 'The official release dates, soonest first, each with its source page and read time.'],
         ['GET', '/api/v1/status', 'The last read of each source: when, how many rows, whether it answered.'],
         ['POST', '/api/v1/me/watches', 'Session only: { slug, size?, condition?, threshold, currency? } creates a price watch in OpenVibe.Watch.'],
