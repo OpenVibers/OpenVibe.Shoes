@@ -23,6 +23,9 @@ const rooms = require('openvibe-shared/rooms');
 const { esc, icon, card, rail } = kit;
 const ROOM = rooms.get('shoes');
 const SITE = 'Open.Shoes';
+// Who sees a drop reminder once it is on Today (server/http/pages.js sends it as 'followers', the narrowest Today
+// offers): said on /drops before "Remind me" and in the notice after it.
+const DROP_REMINDER_AUDIENCE = 'On Today it is seen by you and by the people who follow you, not on your public schedule.';
 const money = (n, cur = 'USD') => {
     if (n == null || n === '') return '—';
     const v = Number(n);
@@ -438,7 +441,7 @@ function drops({ drops: list = [], signedIn = false, notice = null, now = Date.n
     const body = `<div class="sh-wrap sh-page">
 <div class="sh-page-h"><p class="sh-kicker">The drops calendar</p>${kit.pageHead({ title: `Dropping this week and after`, icon: 'shoe', back: { href: '/', label: 'Home' } , lede: `Official release dates only, each read from the brand's or the store's own public release page, with the page and the time it was read. ${next7.length} release${next7.length === 1 ? '' : 's'} in the next seven days.` })}</div>
 ${notice ? `<div class="sh-notice" role="status">${esc(notice)}</div>` : ''}
-<p class="sh-fine"><b>Never automated entries.</b> Shoes shows the official page and can put a reminder on your Today agenda. It does not enter raffles or draws; stores' terms forbid bots. Reservations only where a store offers them officially.</p>
+<p class="sh-fine"><b>Never automated entries.</b> Shoes shows the official page and can put a reminder on your Today agenda. ${esc(DROP_REMINDER_AUDIENCE)} It does not enter raffles or draws; stores' terms forbid bots. Reservations only where a store offers them officially.</p>
 ${upcoming.length ? [...byDay.entries()].map(([day, rows]) => `<section class="sh-drop-day" aria-labelledby="sh-day-${esc(day)}"><h2 id="sh-day-${esc(day)}" class="ovk-titled">${sectionIcon('calendar')}${esc(dayLong(rows[0].release_at))}</h2><ul class="sh-drops">${rows.map((d) => `<li class="sh-drop" id="drop-${esc(d.id)}"><div><b>${esc(d.brand)} ${esc(d.model)}${d.collaborator ? ` with ${esc(d.collaborator)}` : ''}</b>${d.colourway ? ` <span class="sh-colour">${esc(d.colourway)}</span>` : ''}<span class="sh-drop-meta">${esc(clock(d.release_at))} UTC · ${d.price != null ? money(d.price, d.currency) : 'price not stated'}${d.sizes.length ? ` · ${d.sizes.length} sizes` : ''}</span>${dropFacts(d, now)}<span class="sh-drop-src">${sourceLine(d.source_name, d.source_url)} · read ${esc(dayShort(d.fetched_at))}</span></div>${signedIn ? `<form method="post" action="/drops/${encodeURIComponent(d.id)}/remind"><button class="sh-btn sh-btn-quiet" type="submit">${icon('bell')} Remind me</button></form>` : `<a class="sh-btn sh-btn-quiet" href="/auth/login?next=${encodeURIComponent('/drops')}">${icon('bell')} Sign in to be reminded</a>`}</li>`).join('')}</ul></section>`).join('') : `<div class="sh-empty"><h2 class="ovk-titled">${sectionIcon('calendar')}No release is listed right now</h2><p>The release pages answered but published no dated release in the window. The calendar fills on the next read.</p></div>`}
 </div>`;
     return body;
@@ -552,4 +555,4 @@ function sizesPage({ brand, system, size, asked, result }) {
         + '<p><a href="/kids/measure">Measure a foot at home</a><span aria-hidden="true"> · </span><a href="/shoes">Find a shoe and its sizes in stock</a></p></main>';
 }
 
-module.exports = { sizesPage, leadPrices, watchForm, home, shoesIndex, shoe, drops, dropFacts, watches, watchPage, watchGate, track, developers, signIn, notFound, modelCard, dropCard, groupDrops, money, historyChart, curveBars, offersTable, expansionPage };
+module.exports = { DROP_REMINDER_AUDIENCE, sizesPage, leadPrices, watchForm, home, shoesIndex, shoe, drops, dropFacts, watches, watchPage, watchGate, track, developers, signIn, notFound, modelCard, dropCard, groupDrops, money, historyChart, curveBars, offersTable, expansionPage };

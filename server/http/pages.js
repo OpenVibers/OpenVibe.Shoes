@@ -29,6 +29,14 @@ const SHARE_HEAD = `<link rel="stylesheet" href="${require('openvibe-shared/serv
 
 const DAY_MS = 86400_000;
 
+// Who sees a drop reminder on Today. 'followers' keeps it off the person's public schedule (Today's public agenda,
+// channel page and feeds list only 'public' events), so the shoes a person means to buy are not shown to everyone.
+// It is not private: Today puts a followers event on the agenda, calendar feed and brief of every person who follows
+// its owner (OpenVibe.Today server/agenda.js), and Today has nothing narrower (server/events/validate.js takes only
+// 'public' or 'followers'). So /drops says so before "Remind me" (DROP_REMINDER_AUDIENCE in server/views) and the
+// notice repeats it after.
+const DROP_REMINDER_VISIBILITY = 'followers';
+
 /**
  * The Today event for a drop whose release page states a raffle that has not closed yet: it starts when the raffle
  * opens (now, when it is already open) and ends when it closes, where Today allows (within a day). A reminder at the
@@ -48,7 +56,7 @@ function raffleReminder(drop, now) {
         starts_at: iso(starts),
         ...(closes - starts <= DAY_MS ? { ends_at: iso(closes) } : {}),
         tz: 'UTC',
-        visibility: 'public',
+        visibility: DROP_REMINDER_VISIBILITY,
     };
 }
 
@@ -297,12 +305,12 @@ function createPageRoutes(ctx) {
             description: `${drop.colourway ? `${drop.colourway}. ` : ''}Official release: ${drop.source_url}${drop.price != null ? ` · ${drop.price} ${drop.currency}` : ''}. Listed by ${drop.source_name}; read ${drop.fetched_at}. Shoes never enters raffles.`.slice(0, 1000),
             starts_at: drop.release_at,
             tz: 'UTC',
-            visibility: 'public',
+            visibility: DROP_REMINDER_VISIBILITY,
         };
         const out = await upstreams.createTodayEvent(event, { token: req.viewer.token });
         const notice = !out.ok ? `Could not add it to Today: ${out.detail}`
-            : raffle ? 'The raffle is on your OpenVibe.Today agenda, from when it opens to when it closes. Enter it yourself on the official page; Shoes never enters it.'
-                : 'The drop is on your OpenVibe.Today agenda. Today carries the reminder; Shoes never enters the raffle.';
+            : raffle ? `The raffle is on your OpenVibe.Today agenda, from when it opens to when it closes. ${views.DROP_REMINDER_AUDIENCE} Enter it yourself on the official page; Shoes never enters it.`
+                : `The drop is on your OpenVibe.Today agenda. ${views.DROP_REMINDER_AUDIENCE} Today carries the reminder; Shoes never enters the raffle.`;
         return res.redirect(302, `/drops?notice=${encodeURIComponent(notice)}`);
     });
 
