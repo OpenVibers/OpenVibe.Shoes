@@ -312,7 +312,7 @@ function home({ facets = {}, dropping = [], dropsToday = [], popular = [], curve
         ['Laces', 'Length finder and lacing guides', '/laces'], ['Socks', 'Brand size charts by shoe size', '/socks'],
         ['Care', 'Guides by upper material', '/care'], ['Kids & baby', 'Measure, chart and remeasure', '/kids'],
         // Insoles come back as a tile when they have product matches (a tile that led to an empty JSON list was a dead end).
-    ].map(([title, line, href]) => `<a href="${href}"><b>${title}</b><span>${line}</span><i data-ov-icon="arrow-right" aria-hidden="true"></i></a>`).join('')}</div><p><a href="/lace-length">Lace length tool</a><span aria-hidden="true"> · </span><a href="/kids/measure">Print the foot ruler</a></p></section>`;
+    ].map(([title, line, href]) => `<a href="${href}"><b>${title}</b><span>${line}</span><i data-ov-icon="arrow-right" aria-hidden="true"></i></a>`).join('')}</div><p><a href="/lace-length">Lace length tool</a><span aria-hidden="true"> · </span><a href="/kids/measure">Print the foot ruler</a><span aria-hidden="true"> · </span><a href="/sizes">Compare shoe sizes</a></p></section>`;
     const heroEnd = body.indexOf('</section>');
     const homeWithCategories = heroEnd >= 0 ? `${body.slice(0, heroEnd + 10)}${categories}${body.slice(heroEnd + 10)}` : `${categories}${body}`;
     // The home sits in the page's width like every other page (it ran edge to edge, 10-31).
@@ -545,4 +545,32 @@ function notFound() {
     return `<div class="sh-wrap sh-page"><div class="sh-page-h"><p class="sh-kicker">404</p>${kit.pageHead({ title: `No such page`, icon: 'shoe', back: { href: '/', label: 'Home' } })}<p class="sh-lede">That shoe, drop or page is not here. The catalogue is at <a href="/shoes">/shoes</a>, the drops at <a href="/drops">/drops</a>.</p><p><a class="sh-btn" href="/">Home</a></p></div></div>`;
 }
 
-module.exports = { leadPrices, watchForm, home, shoesIndex, shoe, drops, dropFacts, watches, follows, watchPage, watchGate, track, developers, signIn, notFound, modelCard, dropCard, groupDrops, money, historyChart, curveBars, offersTable, expansionPage };
+/**
+ * One size on one maker's own chart (plan 218): every system the chart lists, its source and check day, and three plain
+ * marks that keep an estimate apart from a confirmed fit and from stock. The lookup is productCatalog.sizeConvert,
+ * the same one GET /api/v1/sizes/convert answers with.
+ */
+function sizesPage({ brand, system, size, asked, result }) {
+    const { SHOE_CHARTS, SIZE_SYSTEMS } = require('../product-catalog');
+    const chart = SHOE_CHARTS[brand];
+    const sysLabel = (SIZE_SYSTEMS[brand].find((s) => s.key === system) || {}).label || '';
+    const form = `<form class="sh-exp-form" action="/sizes" method="get"><label>Chart <select name="brand">${Object.entries(SHOE_CHARTS).map(([key, c]) => `<option value="${esc(key)}"${key === brand ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>`
+        + `<label>Your size is in <select name="system">${SIZE_SYSTEMS[brand].map((s) => `<option value="${esc(s.key)}"${s.key === system ? ' selected' : ''}>${esc(s.label)}</option>`).join('')}</select></label>`
+        + `<label>Size <input name="size" inputmode="decimal" maxlength="8" required value="${esc(size)}" placeholder="9"></label><button class="sh-btn" type="submit">Show every system</button></form>`;
+    let out = '';
+    if (asked && !result) out = '<p class="sh-exp-notice" role="status">Pick a size system and type a size from the chart, for example US men 9.</p>';
+    else if (result && !result.columns.length) out = `<p class="sh-exp-notice" role="status">${esc(chart.name)}’s chart has no ${esc(sysLabel)} ${esc(size)}.</p>`;
+    else if (result) {
+        out = `<section class="sh-exp-result" aria-live="polite"><h2>${esc(sysLabel)} ${esc(size)} on ${esc(chart.name)}’s chart</h2>`
+            + (result.ambiguous ? `<p>${esc(chart.name)}’s chart lists ${esc(sysLabel)} ${esc(size)} at ${result.columns.length} sizes. Try each one on.</p>` : '')
+            + `<div class="sh-exp-grid">` + result.columns.map((c) => `<div class="sh-table-wrap"><table class="sh-table"><caption>${esc(chart.name)}’s chart</caption><tbody>${c.sizes.filter((s) => s.size).map((s) => `<tr><th scope="row">${esc(s.label)}</th><td>${s.system === system ? `<b>${esc(s.size)}</b>` : esc(s.size)}</td></tr>`).join('')}${c.foot_length_in ? `<tr><th scope="row">Foot length</th><td>${esc(c.foot_length_in)} in</td></tr>` : ''}</tbody></table></div>`).join('') + '</div>'
+            + `<ul class="sh-size-marks"><li><b>Estimate.</b> Read from ${esc(chart.name)}’s own chart, checked ${esc(result.source.checked)}.</li><li><b>Fit not confirmed.</b> Shoes holds no fit notes from people for this size yet.</li><li><b>Stock not checked.</b> A shoe’s own page shows which sizes stores have now.</li></ul>`
+            + `<p>Source: <a href="${esc(result.source.url)}" rel="noopener">${esc(result.source.name)}</a>.</p></section>`;
+    }
+    return `<main class="sh-exp"><p class="sh-kicker">Sizes · maker charts</p><h1>One size, every system, from the maker’s chart</h1><p>Type a size you know. Shoes shows the same size in US, UK, EU and CM on that brand’s own chart, with the chart’s link.</p>${form}${out}`
+        + '<h2>Other brands</h2><p>Shoes holds Nike’s chart so far. It never reads one brand’s size off another brand’s chart: sizes can differ by brand and by model. For another brand, use that maker’s chart.</p>'
+        + '<h2>Fit notes from people</h2><p>A note such as “runs half a size small” is shown only with its source and how many people it counts. Shoes holds none yet, so none is shown.</p>'
+        + '<p><a href="/kids/measure">Measure a foot at home</a><span aria-hidden="true"> · </span><a href="/shoes">Find a shoe and its sizes in stock</a></p></main>';
+}
+
+module.exports = { sizesPage, leadPrices, watchForm, home, shoesIndex, shoe, drops, dropFacts, watches, follows, watchPage, watchGate, track, developers, signIn, notFound, modelCard, dropCard, groupDrops, money, historyChart, curveBars, offersTable, expansionPage };

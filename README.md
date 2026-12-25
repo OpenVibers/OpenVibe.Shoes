@@ -44,6 +44,7 @@ pasted Marketplace link is handed to Watch, which applies its own fetch rules.
 | `/watches` | a signed-in person's watches (private, no-store) |
 | `/developers` | the API, sources and examples |
 | `/laces` · `/lace-length` | lacing diagrams and a source-cited length estimate from measured eyelet spacing |
+| `/sizes` | one shoe size in every system on the maker's own cited chart (Nike so far), marked an estimate, not a confirmed fit or stock |
 | `/socks` | brand-specific size conversion and use/material guidance |
 | `/care` | maker-cited care notes by material, with unknown compatibility stated clearly |
 | `/kids` · `/kids/measure` | manufacturer charts, a calibrated printable ruler, and an opt-in private Today remeasure reminder |
@@ -66,6 +67,7 @@ Everything under `/api/v1`; errors are `application/problem+json` with a `code`.
 | `GET /api/v1/products/:id` · `/offers` | one cited product or its offer list |
 | `GET /api/v1/tools/lace-length?eyelet_pairs=&method=&horizontal_cm=&vertical_cm=&ends_cm=` | measured lace estimate in cm/inches using a cited formula |
 | `GET /api/v1/sizes/convert?brand=darn-tough&system=men\|women\|kids&size=` | brand-chart conversion to sock size |
+| `GET /api/v1/sizes/convert?brand=nike&system=us-men\|us-women\|us-kids\|uk\|eu\|cm&size=` | the same size in Nike's other systems, with `basis: "estimate"`, `fit_confirmed: false`, `stock_checked: false` |
 | `GET /api/v1/drops?from&to` | `{ from, to, drops }`, soonest first |
 | `GET /api/v1/drops/:id` | one drop |
 | `GET /api/v1/me/watches` | session only: the person's watches |
@@ -170,8 +172,8 @@ section says so plainly when no store has cut a price yet.
 - No affiliate links, no sponsored order, no Marketplace scraping.
 
 <!-- versions:start -->
-- openvibe-contracts: v0.493.0
-- openvibe-sdk: v0.242.0
-- openvibe-shared: v4.500.0
-- openvibe-publishing: v1.12.3
+- openvibe-contracts: v0.495.0
+- openvibe-sdk: v0.246.0
+- openvibe-shared: v4.515.0
+- openvibe-publishing: v1.16.0
 <!-- versions:end -->

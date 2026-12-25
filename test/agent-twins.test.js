@@ -9,7 +9,7 @@ const { TWIN_PATH_RE } = require('../server/agent-twins');
 
 // Public pages from the sitemap that render without data.
 // The guides since 11-28: llms.txt lists their twins.
-const PAGES = ['/', '/shoes', '/drops', '/developers', '/care', '/kids', '/kids/measure', '/lace-length', '/laces', '/socks'];
+const PAGES = ['/', '/shoes', '/drops', '/developers', '/care', '/kids', '/kids/measure', '/lace-length', '/laces', '/sizes', '/socks'];
 
 (async () => {
     const t = await boot();
