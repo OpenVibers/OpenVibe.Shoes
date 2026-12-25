@@ -110,18 +110,29 @@ const { assert, equal } = require('./helpers/check');
             assert(sent.headers.authorization.startsWith('Bearer '), 'the person token');
         });
 
-        await check('POST /kids/growth-check: opt-in creates a private reminder without a birthday', async () => {
+        await check('POST /kids/growth-check: opt-in adds a followers reminder Today accepts, without a birthday', async () => {
             const before = t.upstreams.state.todayRequests.length;
             const noConsent = await t.get('/kids/growth-check', { as: user, method: 'POST', form: { nickname: 'M', size: '7', stage: 'toddler' } });
             equal(noConsent.status, 302);
             equal(t.upstreams.state.todayRequests.length, before);
 
-            const res = await t.get('/kids/growth-check', { as: user, method: 'POST', form: { consent: 'yes', nickname: 'M', size: '7', stage: 'toddler' } });
+            // stale-private-consent: a form opened before the change still posts consent=yes, given for a private
+            // reminder. It must not become a followers-visible event.
+            const stale = await t.get('/kids/growth-check', { as: user, method: 'POST', form: { consent: 'yes', nickname: 'M', size: '7', stage: 'toddler' } });
+            equal(stale.status, 302);
+            equal(t.upstreams.state.todayRequests.length, before, 'stale private consent writes nothing');
+            const staleNotice = decodeURIComponent(stale.headers.get('location').replace(/^\/kids\?notice=/, ''));
+            assert(staleNotice.startsWith('Nothing was added.') && staleNotice.includes('people who follow you can see them'), `asks again with the audience: ${staleNotice}`);
+
+            const res = await t.get('/kids/growth-check', { as: user, method: 'POST', form: { consent: 'followers', nickname: 'M', size: '7', stage: 'toddler' } });
             equal(res.status, 302);
+            const notice = decodeURIComponent(res.headers.get('location').replace(/^\/kids\?notice=/, ''));
+            assert(notice.startsWith('Reminder added to Today for '), `Today accepted it: ${notice}`);
+            assert(notice.includes('People who follow you on Today can see it.'), 'the notice says who sees it');
             equal(t.upstreams.state.todayRequests.length, before + 1);
             const sent = t.upstreams.state.todayRequests[before].body;
             equal(sent.kind, 'event');
-            equal(sent.visibility, 'private');
+            equal(sent.visibility, 'followers');
             assert(sent.title.includes('M'), 'nickname can label the reminder');
             assert(sent.description.includes('Current shoe size: 7'), 'only current size is included');
             assert(!/birthday|birthdate|date of birth/i.test(sent.description.replace('This reminder contains no birthday.', '')), 'no birthday value is sent');
@@ -198,6 +209,9 @@ const { assert, equal } = require('./helpers/check');
             assert(ruler.text.includes('HowTo'), 'structured how-to data');
             const kids = await t.get('/kids', { as: user });
             assert(kids.text.includes('does not ask for a birthday'), 'no birth date collected');
+            assert(kids.text.includes('People who follow me on Today can see it'), 'the consent says who sees the reminder');
+            assert(kids.text.includes('name="consent" value="followers"'), 'the form consents to the followers audience by name');
+            assert(!/private (remeasure )?reminder/i.test(kids.text), 'the page does not call a followers reminder private');
         });
 
         await check('discovery: robots.txt, sitemap.xml, llms.txt, llms-full.txt', async () => {

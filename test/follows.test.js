@@ -66,16 +66,21 @@ const drop = (key, o) => ({
             assert(page.text.includes('Puma Suede with SONIC THE HEDGEHOG'), 'the collaboration under another brand matches');
             assert(!page.text.includes('Samba') && !page.text.includes('Wheat'), 'no other brand, no past release');
             assert(page.text.includes('Add 2 to Today'), 'one button for the new ones');
+            // Today takes nothing narrower than followers, so the page says who sees them before the press.
+            assert(page.text.includes('seen by you and by the people who follow you'), 'says who sees them on Today');
             assert((await t.get('/drops', { as: ada })).text.includes('href="/follows"'), 'the calendar links it');
         });
 
-        await check('two presses at once put each release on Today once, privately, with a key', async () => {
+        await check('two presses at once put each release on Today once, as followers (Today refuses private), with a key', async () => {
             const [a, b] = await Promise.all([t.get('/follows/remind', { as: ada, form: { go: '1' } }), t.get('/follows/remind', { as: ada, form: { go: '1' } })]);
             equal([a.status, b.status], [302, 302]);
             equal(today.todayRequests.length, 2);
             equal(sentFor('Timberland').length, 1);
+            equal(today.todayEvents, 2);
+            const said = [a, b].map((r) => decodeURIComponent(r.headers.get('location'))).join(' ');
+            assert(said.includes('now on your OpenVibe.Today agenda. On Today it is seen by you and by the people who follow you'), said);
             for (const r of today.todayRequests) {
-                equal(r.body.visibility, 'private');
+                equal(r.body.visibility, 'followers');
                 assert(/^shoes-follow-shfr_/.test(r.headers['idempotency-key']), 'an Idempotency-Key');
                 assert(r.headers.authorization.startsWith('Bearer '), 'the person\'s own token');
             }
@@ -154,7 +159,7 @@ const drop = (key, o) => ({
             assert(body.title.startsWith('Raffle: Asics Gel-Kayano 14'), body.title);
             assert(body.description.includes('https://www.asics.com/jp/raffle/kayano') && body.description.includes('Members in Japan'), body.description);
             assert(body.description.includes('because you follow it'), body.description);
-            equal(body.visibility, 'private');
+            equal(body.visibility, 'followers');
         });
 
         await check('a retry Today refuses (the session expired) keeps the claim: the next press replays the key, no second event', async () => {

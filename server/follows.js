@@ -20,7 +20,7 @@ const crypto = require('crypto');
 const parse = require('./domain/parse');
 const { wireDrop } = require('./catalogue');
 const { groupDrops } = require('./views');
-const { raffleReminder } = require('./domain/drops');
+const { raffleReminder, DROP_REMINDER_VISIBILITY } = require('./domain/drops');
 
 const KINDS = ['brand', 'collaborator'];
 const MAX_FOLLOWS = 50;
@@ -41,7 +41,8 @@ function releaseKey(d) {
 /**
  * The Today event for a release: at its release time, citing the official page. When the release states a raffle that
  * has not closed, it is the raffle's window instead (the calendar's "Remind me" rule): a release-time reminder would
- * come after the raffle closed. Either way it is private, since it says what the person follows. Shoes never enters a raffle.
+ * come after the raffle closed. Either way it goes as 'followers', as "Remind me" does: Today takes nothing narrower
+ * (it refuses 'private'), so /follows says who sees it. Shoes never enters a raffle.
  */
 function eventFor(d, now = Date.now()) {
     const followed = 'On your agenda because you follow it on Open.Shoes.';
@@ -51,7 +52,7 @@ function eventFor(d, now = Date.now()) {
             ...raffle,
             title: `Raffle: ${d.brand} ${d.model}${d.collaborator ? ` with ${d.collaborator}` : ''}`.slice(0, 120),
             description: `${raffle.description.replace(/ Shoes never enters raffles\.$/, '')} ${followed} Shoes never enters raffles.`.slice(0, 1000),
-            visibility: 'private',
+            visibility: DROP_REMINDER_VISIBILITY,
         };
     }
     return {
@@ -60,7 +61,7 @@ function eventFor(d, now = Date.now()) {
         description: `${d.colourway ? `${d.colourway}. ` : ''}Official release: ${d.source_url}${d.price != null ? ` · ${d.price} ${d.currency}` : ''}. Listed by ${d.source_name}; read ${d.fetched_at}. ${followed} Shoes never enters raffles.`.slice(0, 1000),
         starts_at: d.release_at,
         tz: 'UTC',
-        visibility: 'private',
+        visibility: DROP_REMINDER_VISIBILITY,
     };
 }
 

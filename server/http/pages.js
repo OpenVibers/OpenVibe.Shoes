@@ -28,8 +28,9 @@ const productCatalog = require('../product-catalog');
 // markup. A page with a Share button needs the shared navbar, which loads the sheet on the first press.
 const SHARE_HEAD = `<link rel="stylesheet" href="${require('openvibe-shared/serve').url('ov-share.css')}"><script src="${require('openvibe-shared/serve').url('ov-share.js')}" defer></script>`;
 
-// A raffle drop's reminder is the raffle's window (server/domain/drops.js), here and for a follow's reminders.
-const { raffleReminder } = require('../domain/drops');
+// A raffle drop's reminder is the raffle's window, and every drop reminder goes to Today as 'followers'
+// (DROP_REMINDER_VISIBILITY, server/domain/drops.js): here and for a follow's reminders.
+const { raffleReminder, DROP_REMINDER_VISIBILITY } = require('../domain/drops');
 
 const SORTS = new Set(['recent', 'drop', 'price', 'price_desc', 'popular', 'name']);
 const PER_PAGE = 24;
@@ -145,7 +146,11 @@ function createPageRoutes(ctx) {
         const nickname = typeof req.body.nickname === 'string' ? req.body.nickname.trim().slice(0, 40) : '';
         const size = typeof req.body.size === 'string' ? req.body.size.trim().slice(0, 16) : '';
         const stage = req.body.stage === 'toddler' ? 'toddler' : req.body.stage === 'child' ? 'child' : '';
-        if (req.body.consent !== 'yes' || !size || !stage) return res.redirect(302, `/kids?notice=${encodeURIComponent('Choose a current size and stage, then opt in to add a reminder.')}`);
+        // The consent names the audience it was given for. A form opened before the reminder went to followers
+        // still posts consent=yes, which meant "private"; that is not consent to followers, so nothing is written
+        // and the person is asked to opt in again on the current form.
+        if (req.body.consent === 'yes') return res.redirect(302, `/kids?notice=${encodeURIComponent('Nothing was added. Reminders now go to Today where people who follow you can see them; read the form again and opt in if that is fine.')}`);
+        if (req.body.consent !== 'followers' || !size || !stage) return res.redirect(302, `/kids?notice=${encodeURIComponent('Choose a current size and stage, then opt in to add a reminder.')}`);
         const due = new Date();
         due.setUTCDate(1);
         due.setUTCMonth(due.getUTCMonth() + (stage === 'toddler' ? 3 : 6));
@@ -153,8 +158,10 @@ function createPageRoutes(ctx) {
         due.setUTCDate(Math.min(new Date().getUTCDate(), days));
         due.setUTCHours(9, 0, 0, 0);
         const display = nickname ? `${nickname}: ` : '';
-        const out = await upstreams.createTodayEvent({ kind: 'event', title: `Remeasure ${display}kids’ feet`.slice(0, 120), description: `Current shoe size: ${size}. Recheck both feet and compare with the shoe maker’s chart. This reminder contains no birthday.`, starts_at: due.toISOString(), tz: 'UTC', visibility: 'private' }, { token: req.viewer.token });
-        const notice = out.ok ? `Private reminder added for ${due.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}.` : `Today could not add the reminder: ${out.detail}`;
+        // Today has no private event: it takes public or followers (followers see it on their agenda), so the
+        // reminder goes as followers and the form says who sees it.
+        const out = await upstreams.createTodayEvent({ kind: 'event', title: `Remeasure ${display}kids’ feet`.slice(0, 120), description: `Current shoe size: ${size}. Recheck both feet and compare with the shoe maker’s chart. This reminder contains no birthday.`, starts_at: due.toISOString(), tz: 'UTC', visibility: 'followers' }, { token: req.viewer.token });
+        const notice = out.ok ? `Reminder added to Today for ${due.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}. People who follow you on Today can see it.` : `Today could not add the reminder: ${out.detail}`;
         return res.redirect(302, `/kids?notice=${encodeURIComponent(notice)}`);
     });
 
@@ -277,14 +284,14 @@ function createPageRoutes(ctx) {
             description: `${drop.colourway ? `${drop.colourway}. ` : ''}Official release: ${drop.source_url}${drop.price != null ? ` · ${drop.price} ${drop.currency}` : ''}. Listed by ${drop.source_name}; read ${drop.fetched_at}. Shoes never enters raffles.`.slice(0, 1000),
             starts_at: drop.release_at,
             tz: 'UTC',
-            visibility: 'public',
+            visibility: DROP_REMINDER_VISIBILITY,
         };
         const out = await upstreams.createTodayEvent(event, { token: req.viewer.token });
         // Noted whether or not follows are on, so a release reminded before they are turned on is not added again then.
         if (out.ok) await ctx.follows.noteReminded(req.viewer.subject, drop, out.event && out.event.id).catch((err) => ctx.log.warn('[Shoes] a reminder was not noted for follows:', err.message));
         const notice = !out.ok ? `Could not add it to Today: ${out.detail}`
-            : raffle ? 'The raffle is on your OpenVibe.Today agenda, from when it opens to when it closes. Enter it yourself on the official page; Shoes never enters it.'
-                : 'The drop is on your OpenVibe.Today agenda. Today carries the reminder; Shoes never enters the raffle.';
+            : raffle ? `The raffle is on your OpenVibe.Today agenda, from when it opens to when it closes. ${views.DROP_REMINDER_AUDIENCE} Enter it yourself on the official page; Shoes never enters it.`
+                : `The drop is on your OpenVibe.Today agenda. ${views.DROP_REMINDER_AUDIENCE} Today carries the reminder; Shoes never enters the raffle.`;
         return res.redirect(302, `/drops?notice=${encodeURIComponent(notice)}`);
     });
 
@@ -372,7 +379,7 @@ function createPageRoutes(ctx) {
         if (!guardOrigin(req, res)) return;
         const out = await ctx.follows.remind(req.viewer.subject, req.viewer.token);
         const said = [
-            out.added ? `${out.added} drop${out.added === 1 ? ' is' : 's are'} now on your OpenVibe.Today agenda.` : '',
+            out.added ? `${out.added} drop${out.added === 1 ? ' is' : 's are'} now on your OpenVibe.Today agenda. ${views.DROP_REMINDER_AUDIENCE}` : '',
             out.waiting ? `${out.waiting} still being added; try again in a few minutes.` : '',
             out.failed ? `${out.failed} could not be added: ${out.detail}` : '',
             out.more ? `${out.more} more: press again.` : '',

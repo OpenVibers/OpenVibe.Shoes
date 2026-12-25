@@ -162,6 +162,14 @@ function parseRss(xml, { sourceName = 'official release feed', sourceUrl = '', f
 
 const DAY_MS = 86400_000;
 
+// Who sees a drop reminder on Today. 'followers' keeps it off the person's public schedule (Today's public agenda,
+// channel page and feeds list only 'public' events), so the shoes a person means to buy are not shown to everyone.
+// It is not private: Today puts a followers event on the agenda, calendar feed and brief of every person who follows
+// its owner (OpenVibe.Today server/agenda.js), and Today has nothing narrower (server/events/validate.js takes only
+// 'public' or 'followers'). So /drops and /follows say so before a press (DROP_REMINDER_AUDIENCE in server/views)
+// and the notice repeats it after. Used by "Remind me" (server/http/pages.js) and a follow's reminders (server/follows.js).
+const DROP_REMINDER_VISIBILITY = 'followers';
+
 /**
  * The Today event for a drop whose release page states a raffle that has not closed yet: it starts when the raffle
  * opens (now, when it is already open) and ends when it closes, where Today allows (within a day). A reminder at the
@@ -181,8 +189,8 @@ function raffleReminder(drop, now) {
         starts_at: iso(starts),
         ...(closes - starts <= DAY_MS ? { ends_at: iso(closes) } : {}),
         tz: 'UTC',
-        visibility: 'public',
+        visibility: DROP_REMINDER_VISIBILITY,
     };
 }
 
-module.exports = { parseLaunchCalendar, parseRss, brandFor, decode, sizesIn, field, styleCodeOf, entryWindowOf, raffleReminder };
+module.exports = { parseLaunchCalendar, parseRss, brandFor, decode, sizesIn, field, styleCodeOf, entryWindowOf, raffleReminder, DROP_REMINDER_VISIBILITY };
