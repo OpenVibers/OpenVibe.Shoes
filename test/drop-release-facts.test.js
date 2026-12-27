@@ -21,14 +21,15 @@ function launchPage(item) {
 
 (async () => {
     await check('parseLaunchCalendar: the style code and a raffle window the page states', () => {
+        const opens = at(-HOUR), closes = at(24 * HOUR);
         const html = launchPage({
             commerceStartDate: at(48 * HOUR), title: 'Air Jordan 1 Retro High OG "Chicago"', fullPrice: 180, styleColor: 'dz5485-612',
-            launchView: { method: 'DAN', startEntryDate: at(-HOUR), stopEntryDate: at(24 * HOUR) },
+            launchView: { method: 'DAN', startEntryDate: opens, stopEntryDate: closes },
         });
         const [d] = drops.parseLaunchCalendar(html, { sourceName: 'Nike SNKRS', sourceUrl: 'https://www.nike.com/launch' });
         equal(d.styleCode, 'DZ5485-612');
-        equal(d.entryOpensAt, at(-HOUR));
-        equal(d.entryClosesAt, at(24 * HOUR));
+        equal(d.entryOpensAt, opens);
+        equal(d.entryClosesAt, closes);
     });
 
     await check('parseLaunchCalendar: no window or a window that closes before it opens is no raffle', () => {
@@ -53,7 +54,7 @@ function launchPage(item) {
             equal(d.collaborator, 'Sonic the Hedgehog');
             equal(d.style_code, 'TB0A6ABC');
             equal(d.pairs_made, 150);
-            equal(d.entry, { opens_at: at(-HOUR), closes_at: at(24 * HOUR), who: 'People living in Japan', url: 'https://www.timberland.co.jp/raffle/sonic' });
+            equal(d.entry, { opens_at: sonic.entryOpensAt, closes_at: sonic.entryClosesAt, who: 'People living in Japan', url: 'https://www.timberland.co.jp/raffle/sonic' });
             const bad = await t.ctx.catalogue.upsertDrop({ ...sonic, sourceKey: 'bad', colourway: 'Wheat', collaborator: null, pairsMade: -3, entryUrl: 'javascript:alert(1)', entryOpensAt: at(HOUR), entryClosesAt: at(-HOUR), entryWho: null });
             equal([bad.pairs_made, bad.entry], [null, null]);
         });
