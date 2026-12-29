@@ -172,7 +172,7 @@ section says so plainly when no store has cut a price yet.
 - No affiliate links, no sponsored order, no Marketplace scraping.
 
 <!-- versions:start -->
-- openvibe-contracts: v0.518.0
+- openvibe-contracts: v0.519.0
 - openvibe-sdk: v0.263.0
 - openvibe-shared: v4.567.0
 - openvibe-publishing: v1.18.0
