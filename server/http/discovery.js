@@ -11,6 +11,7 @@ const seo = require('openvibe-shared/seo');
 const parse = require('../domain/parse');
 const cache = require('openvibe-shared/cache-policy');
 const { asyncRouter } = require('./router');
+const { siteJsonLd } = require('../render/layout');
 
 const SITE_NAME = 'Open.Shoes';
 const HOST = 'open.shoes';
@@ -26,9 +27,10 @@ function siteUpdated() {
 function homeJsonLd(config) {
     const site = String(config.baseUrl || `https://${HOST}`).replace(/\/+$/, '');
     return [
-        seo.jsonLd.website({ name: SITE_NAME, url: site, description: DESCRIPTION, searchUrl: `${site}/shoes?q={q}` }),
+        // The same node every other page names its site with (render/layout.js).
+        siteJsonLd(site),
         seo.jsonLd.softwareApp({ name: SITE_NAME, url: site, description: DESCRIPTION, category: 'ShoppingApplication', keywords: 'shoes, sneakers, all-in price, price history, size price, drops calendar, price watch, open data' }),
-        seo.jsonLd.webPage({ name: SITE_NAME, url: `${site}/`, description: DESCRIPTION, siteUrl: site }),
+        seo.jsonLd.webPage({ name: SITE_NAME, url: `${site}/`, description: DESCRIPTION, siteUrl: `${site}/` }),
     ];
 }
 

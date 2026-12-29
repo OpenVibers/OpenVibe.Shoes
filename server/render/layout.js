@@ -10,6 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const appIcon = require('openvibe-shared/app-icon');
 const shell = require('openvibe-shared/shell');
+const seo = require('openvibe-shared/seo');
 const rooms = require('openvibe-shared/rooms');
 const ovServe = require('openvibe-shared/serve');
 const cache = require('openvibe-shared/cache-policy');
@@ -28,6 +29,18 @@ const NAV = [
     { label: 'Developers', href: '/developers', icon: 'code', more: true },
 ];
 const API_BASE = 'https://open.shoes';
+const SUMMARY = 'Every shoe, every market, the right price: a page per model with every store\'s all-in price, price history, the size-price curve and a watch for your size.';
+
+/**
+ * The site, said one way on every page: Open.Shoes at <origin>/#site. A page that names no WebSite got one from the
+ * shared directory instead, called "OpenVibe.Shoes", a name no page shows (the browser check's jsonld fault on /shoes,
+ * /drops, /laces, /sizes and every /shoe/ page), and the home's own said https://open.shoes#site: two sites.
+ */
+function siteJsonLd(baseUrl) {
+    const site = String(baseUrl || API_BASE).replace(/\/+$/, '');
+    return seo.jsonLd.website({ name: SITE_NAME, url: `${site}/`, description: SUMMARY, searchUrl: `${site}/shoes?q={q}` });
+}
+const namesWebSite = (ld) => ld.some((x) => [].concat(Array.isArray(x['@graph']) ? x['@graph'] : x).some((n) => n && [].concat(n['@type'] || []).includes('WebSite')));
 
 const hashes = new Map();
 function assetVersion(rel) {
@@ -70,16 +83,19 @@ function layout(o) {
         history: { type: 'page', title: o.title || SITE_NAME },
     };
     const footer = { service: 'shoes', variant: 'full', mount: '#ov-footer', brandName: SITE_NAME };
+    const robots = o.robots || (o.index ? 'index, follow' : 'noindex, follow');
+    const ownLd = (o.jsonLd || []).filter(Boolean);
     return shell.page({
         name: SITE_NAME,
         lang: 'en',
         title: o.title || `Every shoe, every market, the right price · ${SITE_NAME}`,
         titleSuffix: o.title ? ` · ${SITE_NAME}` : '',
         siteName: SITE_NAME,
-        description: o.description || 'Every shoe, every market, the right price: a page per model with every store\'s all-in price, price history, the size-price curve and a watch for your size.',
+        description: o.description || SUMMARY,
         canonical,
-        robots: o.robots || (o.index ? 'index, follow' : 'noindex, follow'),
-        jsonLd: (o.jsonLd || []).filter(Boolean),
+        robots,
+        // A page kept out of the index says nothing to search engines; any other names its site, once.
+        jsonLd: namesWebSite(ownLd) || /noindex/i.test(robots) ? ownLd : [...ownLd, siteJsonLd(config.baseUrl)],
         home: '/',
         navLinks: NAV,
         navbar,
@@ -111,4 +127,4 @@ function send(res, status, o) {
     res.status(status).type('html').send(layout(o));
 }
 
-module.exports = { layout, send, renderPage: layout, asset, assetVersion, setRelease, SITE_NAME, MENU_NAME, TAGLINE, NETWORK_URL, NAV, API_BASE };
+module.exports = { layout, send, renderPage: layout, siteJsonLd, asset, assetVersion, setRelease, SITE_NAME, MENU_NAME, TAGLINE, NETWORK_URL, NAV, API_BASE };
