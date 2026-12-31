@@ -5,8 +5,9 @@
  * the failed request line ("POST http://<Today's internal address>/api/v1/events answered 503"), which names an
  * address inside the network. The error goes to the log for the operator. Both places that send one reminder to
  * Today are checked: the kids remeasure form and "Remind me" on a drop (a follow's "Add to Today" is in
- * follows.test.js). Neither sends an Idempotency-Key, so a reply that came too late (the event made, the answer
- * lost) must not say it was not added: it says to look on Today before adding it again.
+ * follows.test.js). These presses carry no form key (as an old form), so no Idempotency-Key; a keyed press is in
+ * reminder-idempotency.test.js. A reply that came too late (the event made, the answer lost) must not say it was not
+ * added: it says to look on Today before adding it again.
  */
 const { boot, check, done } = require('./helpers/boot');
 const { assert, equal } = require('./helpers/check');
