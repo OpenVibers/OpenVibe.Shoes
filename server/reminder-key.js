@@ -27,20 +27,33 @@ function reminderKey(kind, { subject, form, parts = [] }) {
 /** Today answered an event this key made before, and it has been cancelled since: nothing new is on the agenda. */
 const replayedCancelled = (out) => Boolean(out && out.ok && out.event && out.event.status === 'cancelled');
 
+// The close a raffle reminder's description states (server/domain/drops.js raffleReminder: "The raffle closes <ISO>"):
+// the only place the close is kept when the window is longer than Today allows an end (a day) and ends_at is left out.
+const STATED_CLOSE = /The raffle closes (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z)/g;
+const statedCloses = (description) => [...String(description == null ? '' : description).matchAll(STATED_CLOSE)].map((m) => Date.parse(m[1]));
+
 /**
  * Today answered an event whose time is not the one this press asked for. Today answers a repeated key with the event
  * it made the first time, whatever the body now says: a resend after the release moved (the same source row re-read
  * at another time) is answered with the old time, which is not the reminder asked for. The schedule is a range for the
- * start, as an open raffle's reminder starts at the press itself (from its opening up to now), and the end it may
- * carry (a raffle's close; none for a release). Words or the read time alone changing are the same reminder. An answer
- * without a start time (not Today's shape) is taken as asked.
+ * start, as an open raffle's reminder starts at the press itself (from its opening up to the reply), and the close a
+ * raffle reminder asks for (ends; none for a release). The answered close is its ends_at, or, when Today was sent no
+ * end (a window longer than a day), the close its description states; an answer that states none, or another, is not
+ * this raffle. Words or the read time alone changing are the same reminder. An answer without a start time (not
+ * Today's shape) is taken as asked.
  */
 function replayedOtherTime(out, { from, to = from, ends = null } = {}) {
     const e = out && out.ok && out.event;
     if (!e || typeof e.starts_at !== 'string' || !Number.isFinite(from)) return false;
     const start = Date.parse(e.starts_at);
     const startOk = start >= from && start <= to;
-    const endOk = e.ends_at == null || (ends != null && Date.parse(e.ends_at) === ends);
+    let endOk;
+    if (ends == null) endOk = e.ends_at == null;
+    else if (e.ends_at != null) endOk = Date.parse(e.ends_at) === ends;
+    else {
+        const stated = statedCloses(e.description);
+        endOk = stated.length > 0 && stated.every((ms) => ms === ends);
+    }
     return !(startOk && endOk);
 }
 

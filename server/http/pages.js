@@ -296,7 +296,7 @@ function createPageRoutes(ctx) {
         if (!guardOrigin(req, res)) return;
         const drop = await catalogue.dropById(String(req.params.id || ''));
         if (!drop) return page(req, res, { title: 'Not found', body: views.notFound(), active: '/drops' }, 404);
-        if (Date.parse(drop.release_at) < Date.now() - 5 * 60_000) {
+        if (Date.parse(drop.release_at) < ctx.s.now() - 5 * 60_000) {
             return res.redirect(302, `/drops?notice=${encodeURIComponent('That release has already happened, so there is nothing to remind you about.')}`);
         }
         // The calendar shows one release per model, colourway and release minute, its variant rows grouped under one
@@ -306,7 +306,7 @@ function createPageRoutes(ctx) {
         const siblings = await catalogue.listDrops({ from: new Date(minute).toISOString(), to: new Date(minute + 59_999).toISOString(), limit: 200 });
         const shown = views.groupDrops([drop, ...siblings.filter((d) => d.id !== drop.id)]).find((g) => g.id === drop.id);
         const entry = drop.entry || (shown && shown.entry) || null;
-        const raffle = raffleReminder({ ...drop, entry }, Date.now());
+        const raffle = raffleReminder({ ...drop, entry }, ctx.s.now());
         const event = raffle || {
             kind: 'event',
             title: `Drop: ${drop.brand} ${drop.model}`.slice(0, 120),
@@ -321,9 +321,11 @@ function createPageRoutes(ctx) {
         if (reminderKeys.replayedCancelled(out)) return res.redirect(302, `/drops?notice=${encodeURIComponent(CANCELLED_NOTICE)}`);
         // A resend after the release moved: Today answers the event of the first press, at the old time. That is not this
         // release on the agenda, so it is not noted for follows (which then add the new time) and the notice says so.
-        // An open raffle's reminder starts at the press, so a resend asks a later start for the same raffle: any start from
-        // its opening to now is the same one. A release reminder is its release time, with no end.
-        const schedule = raffle ? { from: Date.parse(entry.opens_at), to: Date.parse(event.starts_at), ends: Date.parse(entry.closes_at) } : { from: Date.parse(event.starts_at) };
+        // An open raffle's reminder starts at a press, so a resend asks a later start for the same raffle: any start from
+        // its opening up to this reply (and at most its close) is the same one, also a later press of this form that
+        // reached Today first. A release reminder is its release time, with no end.
+        const closes = raffle ? Date.parse(entry.closes_at) : null;
+        const schedule = raffle ? { from: Date.parse(entry.opens_at), to: Math.max(Date.parse(event.starts_at), Math.min(ctx.s.now(), closes)), ends: closes } : { from: Date.parse(event.starts_at) };
         if (reminderKeys.replayedOtherTime(out, schedule)) {
             ctx.log.warn(`[Shoes] Today answered a drop reminder at ${out.event.starts_at}; the release now reads ${event.starts_at}`);
             return res.redirect(302, `/drops?notice=${encodeURIComponent(`Nothing new was added. An earlier press already put this release on OpenVibe.Today for ${utcWindow(out.event)}, but it now reads ${utcWindow(event)}. Change or remove that reminder on Today, or open this page again to add the new time.`)}`);

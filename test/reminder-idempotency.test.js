@@ -58,6 +58,78 @@ async function midnightReplay() {
     }
 }
 
+// Two presses of one "Remind me" form on an open raffle, each starting the reminder at its own press: the later one
+// (B) can reach Today first, so the earlier one (A) is answered with B's later start. Shoes' clock is set by the test.
+async function reversedPresses() {
+    const c0 = T0;
+    let clock = c0;
+    const t = await boot({ now: () => clock });
+    const today = t.upstreams.state;
+    const events = () => today.todayEvents || 0;
+    try {
+        const ada = t.network.addUser('ada');
+        const cookie = `shoes_at=${t.network.userToken(ada, { iat: Math.floor(Math.min(c0, Date.now()) / 1000) - 60, ttl: 10 * 365 * 86400 })}`;
+        const as = { cookie, origin: t.ctx.config.baseUrl };
+        const formOf = async () => formKeyOf((await t.get('/drops', as)).text);
+        const remind = (d, idem) => t.get(`/drops/${encodeURIComponent(d.id)}/remind`, { ...as, method: 'POST', form: { idem } });
+        const shoe = { brand: 'Asics', model: 'Gel-Kayano 14', price: 15000, currency: 'USD', sourceName: 'Asics', sourceUrl: 'https://www.asics.com/us/en-us/gel-kayano-14' };
+        const raffle = (colourway, closes) => t.ctx.catalogue.upsertDrop({ ...shoe, colourway, sourceKey: `idem-rev-${colourway}`, releaseAt: at(110 * HOUR), entryOpensAt: at(-2 * HOUR), entryClosesAt: at(closes) });
+        const confirmed = (res) => noticeOf(res).startsWith('The raffle is on your OpenVibe.Today agenda');
+
+        await check('reminder-idempotency::reversed-presses: a later press saved first, then the earlier one: both confirm one reminder', async () => {
+            clock = c0;
+            const d = await raffle('Sand', 20 * HOUR);
+            const idem = await formOf();
+            const made = events();
+            let release; const held = new Promise((r) => { release = r; });
+            let reached; const atToday = new Promise((r) => { reached = r; });
+            // A is held at Today before Today looks its key up; B goes straight through.
+            today.todayHook = () => { today.todayHook = null; reached(); return held.then(() => null); };
+            const pressA = remind(d, idem);
+            await atToday;
+            clock = c0 + 100;
+            const b = await remind(d, idem);
+            release();
+            const a = await pressA;
+            const [askA, askB] = today.todayRequests.slice(-2).map((r) => r.body.starts_at);
+            equal(askA, at(0), 'A asks its own press');
+            equal(askB, at(100), 'B asks its later press');
+            equal(today.todayKeys.get(today.todayRequests[today.todayRequests.length - 1].headers['idempotency-key']).starts_at, at(100), 'Today keeps B\'s start');
+            equal(events(), made + 1, 'one reminder');
+            assert(confirmed(b), noticeOf(b));
+            assert(confirmed(a), `A: ${noticeOf(a)}`);
+        });
+
+        await check('reminder-idempotency::reversed-presses: A first, then B: both confirm one reminder', async () => {
+            clock = c0;
+            const d = await raffle('Moss', 20 * HOUR);
+            const idem = await formOf();
+            const made = events();
+            const a = await remind(d, idem);
+            clock = c0 + 100;
+            const b = await remind(d, idem);
+            equal(events(), made + 1, 'one reminder');
+            assert(confirmed(a) && confirmed(b), `${noticeOf(a)} / ${noticeOf(b)}`);
+        });
+
+        await check('reminder-idempotency::reversed-presses: a resend after the close changed warns', async () => {
+            clock = c0;
+            const d = await raffle('Rust', 20 * HOUR);
+            const idem = await formOf();
+            const made = events();
+            await remind(d, idem);
+            const moved = await raffle('Rust', 18 * HOUR);
+            equal(moved.id, d.id, 'the same drop');
+            clock = c0 + 100;
+            const again = await remind(moved, idem);
+            equal(events(), made + 1, 'Today replayed the first event');
+            assert(!confirmed(again) && noticeOf(again).startsWith('Nothing new was added.'), noticeOf(again));
+        });
+    } finally {
+        await t.close();
+    }
+}
+
 (async () => {
     const t = await boot({ env: { SHOES_UPSTREAM_TIMEOUT_MS: '600' } });
     const today = t.upstreams.state;
@@ -272,9 +344,46 @@ async function midnightReplay() {
             assert(noticeOf(again).startsWith('The raffle is on your OpenVibe.Today agenda'), noticeOf(again));
             equal((await noted(d)).join(), 'sent');
         });
+
+        // A raffle longer than a day goes to Today with no end (Today allows an end within a day); its close is in the
+        // words. The source then shortens it: a resend answered with the first event is not this raffle.
+        await check('reminder-idempotency::shortened-raffle: a resend after a long raffle was cut short warns and is not noted', async () => {
+            const d = await t.ctx.catalogue.upsertDrop({ ...shoe, colourway: 'Teal', sourceKey: 'idem-long-raffle', releaseAt: at(72 * HOUR), entryOpensAt: at(HOUR), entryClosesAt: at(26 * HOUR) });
+            const idem = formKeyOf((await t.get('/drops', { as: ada })).text);
+            const made = events();
+            today.todayHook = () => ({ delayMs: 1200 });
+            let lost;
+            try { lost = await remind(ada, d, idem); } finally { today.todayHook = null; }
+            assert(!noticeOf(lost).includes('is on your OpenVibe.Today agenda'), noticeOf(lost));
+            equal(events(), made + 1, 'Today made the raffle reminder though the reply was lost');
+            const first = today.todayKeys.get(keyOf(today.todayRequests.length - 1));
+            equal(first.ends_at, undefined, 'a 25 h window is sent with no end');
+            const cut = await t.ctx.catalogue.upsertDrop({ ...shoe, colourway: 'Teal', sourceKey: 'idem-long-raffle', releaseAt: at(72 * HOUR), entryOpensAt: at(HOUR), entryClosesAt: at(20 * HOUR) });
+            equal(cut.id, d.id, 'the same drop');
+            const again = await remind(ada, cut, idem);
+            equal(today.todayRequests[today.todayRequests.length - 1].body.ends_at, at(20 * HOUR), 'the resend asks the new close');
+            equal(events(), made + 1, 'Today replayed the first event');
+            const notice = noticeOf(again);
+            assert(!notice.includes('is on your OpenVibe.Today agenda'), `a false confirmation: ${notice}`);
+            assert(notice.startsWith('Nothing new was added.'), notice);
+            equal((await noted(cut)).length, 0, 'not noted as sent, so a follow still adds the shortened raffle');
+        });
+
+        await check('reminder-idempotency::shortened-raffle: an unchanged long raffle resent is confirmed once', async () => {
+            const d = await t.ctx.catalogue.upsertDrop({ ...shoe, colourway: 'Olive', sourceKey: 'idem-long-same', releaseAt: at(72 * HOUR), entryOpensAt: at(HOUR), entryClosesAt: at(26 * HOUR) });
+            const idem = formKeyOf((await t.get('/drops', { as: ada })).text);
+            const made = events();
+            today.todayHook = () => ({ delayMs: 1200 });
+            try { await remind(ada, d, idem); } finally { today.todayHook = null; }
+            const again = await remind(ada, d, idem);
+            equal(events(), made + 1, 'one reminder');
+            assert(noticeOf(again).startsWith('The raffle is on your OpenVibe.Today agenda'), noticeOf(again));
+            equal((await noted(d)).join(), 'sent');
+        });
     } finally {
         await t.close();
     }
     await midnightReplay();
+    await reversedPresses();
     done();
 })().catch((err) => { console.error(err); process.exit(1); });
