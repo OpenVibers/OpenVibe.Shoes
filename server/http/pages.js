@@ -23,6 +23,7 @@ const { send } = require('../render/layout');
 const views = require('../views');
 const discovery = require('./discovery');
 const productCatalog = require('../product-catalog');
+const reminderKeys = require('../reminder-key');
 
 // The one Share sheet (openvibe-shared ov-share.js): its stylesheet and script, and the gate that draws itself from
 // markup. A page with a Share button needs the shared navbar, which loads the sheet on the first press.
@@ -31,6 +32,9 @@ const SHARE_HEAD = `<link rel="stylesheet" href="${require('openvibe-shared/serv
 // A raffle drop's reminder is the raffle's window, and every drop reminder goes to Today as 'followers'
 // (DROP_REMINDER_VISIBILITY, server/domain/drops.js): here and for a follow's reminders.
 const { raffleReminder, DROP_REMINDER_VISIBILITY } = require('../domain/drops');
+
+// A resend from a page whose reminder was cancelled on Today since: Today answers that cancelled event, so nothing is added.
+const CANCELLED_NOTICE = 'That reminder was cancelled on OpenVibe.Today, so nothing was added. Open the page again to add a new one.';
 
 const SORTS = new Set(['recent', 'drop', 'price', 'price_desc', 'popular', 'name']);
 const PER_PAGE = 24;
@@ -109,7 +113,7 @@ function createPageRoutes(ctx) {
         ['/care', 'care', 'Shoe care by upper material', 'Manufacturer-sourced shoe-care notes for leather, suede, knit, canvas, mesh and nubuck.'],
         ['/kids', 'kids', 'Baby and kids shoe fit guide', 'Measure growing feet, consult brand charts and set an optional remeasure reminder.'],
     ]) r.get(route, (req, res) => page(req, res, {
-        title, description, body: views.expansionPage({ kind, signedIn: Boolean(signedIn(req)), notice: noticeOf(req) }), active: route,
+        title, description, body: views.expansionPage({ kind, signedIn: Boolean(signedIn(req)), notice: noticeOf(req), formKey: kind === 'kids' && signedIn(req) ? reminderKeys.formKey() : null }), active: route,
         index: true, jsonLd: expansionFaq(`How do I use ${title.toLowerCase()}?`, description),
     }));
 
@@ -160,7 +164,10 @@ function createPageRoutes(ctx) {
         const display = nickname ? `${nickname}: ` : '';
         // Today has no private event: it takes public or followers (followers see it on their agenda), so the
         // reminder goes as followers and the form says who sees it.
-        const out = await upstreams.createTodayEvent({ kind: 'event', title: `Remeasure ${display}kids’ feet`.slice(0, 120), description: `Current shoe size: ${size}. Recheck both feet and compare with the shoe maker’s chart. This reminder contains no birthday.`, starts_at: due.toISOString(), tz: 'UTC', visibility: 'followers' }, { token: req.viewer.token });
+        // A double click or a resend after a lost reply sends the same key, and Today answers the one event it made.
+        const idempotencyKey = reminderKeys.reminderKey('kids', { subject: req.viewer.subject, form: req.body.idem, parts: [nickname, size, stage] });
+        const out = await upstreams.createTodayEvent({ kind: 'event', title: `Remeasure ${display}kids’ feet`.slice(0, 120), description: `Current shoe size: ${size}. Recheck both feet and compare with the shoe maker’s chart. This reminder contains no birthday.`, starts_at: due.toISOString(), tz: 'UTC', visibility: 'followers' }, { token: req.viewer.token, idempotencyKey });
+        if (reminderKeys.replayedCancelled(out)) return res.redirect(302, `/kids?notice=${encodeURIComponent(CANCELLED_NOTICE)}`);
         const notice = out.ok ? `Reminder added to Today for ${due.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}. People who follow you on Today can see it.` : `Today could not add the reminder: ${out.detail}`;
         return res.redirect(302, `/kids?notice=${encodeURIComponent(notice)}`);
     });
@@ -257,7 +264,7 @@ function createPageRoutes(ctx) {
         return page(req, res, {
             title: 'The drops calendar',
             description: 'Official shoe release dates, each cited to the brand\'s or store\'s own public release page, with a reminder on OpenVibe.Today. Raffle entries are never automated.',
-            body: views.drops({ drops: list, signedIn: Boolean(signedIn(req)), notice: noticeOf(req), followsOn: followsOn() }),
+            body: views.drops({ drops: list, signedIn: Boolean(signedIn(req)), notice: noticeOf(req), followsOn: followsOn(), formKey: signedIn(req) ? reminderKeys.formKey() : null }),
             active: '/drops',
             index: true,
         });
@@ -286,7 +293,10 @@ function createPageRoutes(ctx) {
             tz: 'UTC',
             visibility: DROP_REMINDER_VISIBILITY,
         };
-        const out = await upstreams.createTodayEvent(event, { token: req.viewer.token });
+        // Keyed by the drop, not the event: a re-read of the release between two presses changes the event's words.
+        const idempotencyKey = reminderKeys.reminderKey('drop', { subject: req.viewer.subject, form: req.body.idem, parts: [drop.id] });
+        const out = await upstreams.createTodayEvent(event, { token: req.viewer.token, idempotencyKey });
+        if (reminderKeys.replayedCancelled(out)) return res.redirect(302, `/drops?notice=${encodeURIComponent(CANCELLED_NOTICE)}`);
         // Noted whether or not follows are on, so a release reminded before they are turned on is not added again then.
         if (out.ok) await ctx.follows.noteReminded(req.viewer.subject, drop, out.event && out.event.id).catch((err) => ctx.log.warn('[Shoes] a reminder was not noted for follows:', err.message));
         const notice = !out.ok ? `Could not add it to Today: ${out.detail}`
