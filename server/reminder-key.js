@@ -27,4 +27,21 @@ function reminderKey(kind, { subject, form, parts = [] }) {
 /** Today answered an event this key made before, and it has been cancelled since: nothing new is on the agenda. */
 const replayedCancelled = (out) => Boolean(out && out.ok && out.event && out.event.status === 'cancelled');
 
-module.exports = { formKey, reminderKey, replayedCancelled };
+/**
+ * Today answered an event whose time is not the one this press asked for. Today answers a repeated key with the event
+ * it made the first time, whatever the body now says: a resend after the release moved (the same source row re-read
+ * at another time) is answered with the old time, which is not the reminder asked for. The schedule is a range for the
+ * start, as an open raffle's reminder starts at the press itself (from its opening up to now), and the end it may
+ * carry (a raffle's close; none for a release). Words or the read time alone changing are the same reminder. An answer
+ * without a start time (not Today's shape) is taken as asked.
+ */
+function replayedOtherTime(out, { from, to = from, ends = null } = {}) {
+    const e = out && out.ok && out.event;
+    if (!e || typeof e.starts_at !== 'string' || !Number.isFinite(from)) return false;
+    const start = Date.parse(e.starts_at);
+    const startOk = start >= from && start <= to;
+    const endOk = e.ends_at == null || (ends != null && Date.parse(e.ends_at) === ends);
+    return !(startOk && endOk);
+}
+
+module.exports = { formKey, reminderKey, replayedCancelled, replayedOtherTime };

@@ -37,6 +37,14 @@ const { raffleReminder, DROP_REMINDER_VISIBILITY } = require('../domain/drops');
 // A resend from a page whose reminder was cancelled on Today since: Today answers that cancelled event, so nothing is added.
 const CANCELLED_NOTICE = 'That reminder was cancelled on OpenVibe.Today, so nothing was added. Open the page again to add a new one.';
 
+// A keyed press Today refused added nothing this time, but it may be the resend of a press whose answer was lost and
+// that Today did make: Today checks the token and the body before the key, so a refusal says nothing about that one.
+const keyedRefusalNotice = (out) => `${out.code === 'shoes.today_no_token' ? 'This attempt failed: this session has no Network token, so Shoes could not ask OpenVibe.Today.' : 'This attempt failed: OpenVibe.Today said no.'}`
+    + ' If an earlier press of this form got no answer, that one may already be on Today: look there before you add it again.';
+const utcDay = (ms) => new Date(ms).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+const utcTime = (iso) => `${new Date(iso).toLocaleString('en-US', { month: 'long', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' })} UTC`;
+const utcWindow = (e) => `${utcTime(e.starts_at)}${e.ends_at ? ` to ${utcTime(e.ends_at)}` : ''}`;
+
 const SORTS = new Set(['recent', 'drop', 'price', 'price_desc', 'popular', 'name']);
 const PER_PAGE = 24;
 
@@ -159,11 +167,12 @@ function createPageRoutes(ctx) {
         // and the person is asked to opt in again on the current form.
         if (req.body.consent === 'yes') return res.redirect(302, `/kids?notice=${encodeURIComponent('Nothing was added. Reminders now go to Today where people who follow you can see them; read the form again and opt in if that is fine.')}`);
         if (req.body.consent !== 'followers' || !size || !stage) return res.redirect(302, `/kids?notice=${encodeURIComponent('Choose a current size and stage, then opt in to add a reminder.')}`);
-        const due = new Date();
+        const now = ctx.s.now();
+        const due = new Date(now);
         due.setUTCDate(1);
         due.setUTCMonth(due.getUTCMonth() + (stage === 'toddler' ? 3 : 6));
         const days = new Date(Date.UTC(due.getUTCFullYear(), due.getUTCMonth() + 1, 0)).getUTCDate();
-        due.setUTCDate(Math.min(new Date().getUTCDate(), days));
+        due.setUTCDate(Math.min(new Date(now).getUTCDate(), days));
         due.setUTCHours(9, 0, 0, 0);
         const display = nickname ? `${nickname}: ` : '';
         // Today has no private event: it takes public or followers (followers see it on their agenda), so the
@@ -176,8 +185,11 @@ function createPageRoutes(ctx) {
         if (!out.ok) ctx.log.warn(`[Shoes] Today did not add a kids remeasure reminder: ${out.detail}`);
         // Only a refusal surely made nothing; a timeout or a 5xx may have made it, so the notice does not open with "could not".
         // Not the keyed wording ("never added twice"): the page the person lands on draws a new form key, so a press there is a new key.
-        const notice = out.ok ? `Reminder added to Today for ${due.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}. People who follow you on Today can see it.`
-            : out.refused ? `Today could not add the reminder. ${todayFailureNotice(out)}` : todayFailureNotice(out);
+        // The date is the one Today answered: a resend of the same form the next day replays the first event, whose date
+        // is a day earlier than one worked out again now.
+        const answered = out.ok && out.event && Number.isFinite(Date.parse(out.event.starts_at)) ? Date.parse(out.event.starts_at) : due.getTime();
+        const notice = out.ok ? `Reminder added to Today for ${utcDay(answered)}. People who follow you on Today can see it.`
+            : out.refused ? (idempotencyKey ? keyedRefusalNotice(out) : `Today could not add the reminder. ${todayFailureNotice(out)}`) : todayFailureNotice(out);
         return res.redirect(302, `/kids?notice=${encodeURIComponent(notice)}`);
     });
 
@@ -293,7 +305,8 @@ function createPageRoutes(ctx) {
         const minute = Math.floor(Date.parse(drop.release_at) / 60_000) * 60_000;
         const siblings = await catalogue.listDrops({ from: new Date(minute).toISOString(), to: new Date(minute + 59_999).toISOString(), limit: 200 });
         const shown = views.groupDrops([drop, ...siblings.filter((d) => d.id !== drop.id)]).find((g) => g.id === drop.id);
-        const raffle = raffleReminder({ ...drop, entry: drop.entry || (shown && shown.entry) || null }, Date.now());
+        const entry = drop.entry || (shown && shown.entry) || null;
+        const raffle = raffleReminder({ ...drop, entry }, Date.now());
         const event = raffle || {
             kind: 'event',
             title: `Drop: ${drop.brand} ${drop.model}`.slice(0, 120),
@@ -306,12 +319,21 @@ function createPageRoutes(ctx) {
         const idempotencyKey = reminderKeys.reminderKey('drop', { subject: req.viewer.subject, form: req.body.idem, parts: [drop.id] });
         const out = await upstreams.createTodayEvent(event, { token: req.viewer.token, idempotencyKey });
         if (reminderKeys.replayedCancelled(out)) return res.redirect(302, `/drops?notice=${encodeURIComponent(CANCELLED_NOTICE)}`);
+        // A resend after the release moved: Today answers the event of the first press, at the old time. That is not this
+        // release on the agenda, so it is not noted for follows (which then add the new time) and the notice says so.
+        // An open raffle's reminder starts at the press, so a resend asks a later start for the same raffle: any start from
+        // its opening to now is the same one. A release reminder is its release time, with no end.
+        const schedule = raffle ? { from: Date.parse(entry.opens_at), to: Date.parse(event.starts_at), ends: Date.parse(entry.closes_at) } : { from: Date.parse(event.starts_at) };
+        if (reminderKeys.replayedOtherTime(out, schedule)) {
+            ctx.log.warn(`[Shoes] Today answered a drop reminder at ${out.event.starts_at}; the release now reads ${event.starts_at}`);
+            return res.redirect(302, `/drops?notice=${encodeURIComponent(`Nothing new was added. An earlier press already put this release on OpenVibe.Today for ${utcWindow(out.event)}, but it now reads ${utcWindow(event)}. Change or remove that reminder on Today, or open this page again to add the new time.`)}`);
+        }
         // Noted whether or not follows are on, so a release reminded before they are turned on is not added again then.
         if (out.ok) await ctx.follows.noteReminded(req.viewer.subject, drop, out.event && out.event.id).catch((err) => ctx.log.warn('[Shoes] a reminder was not noted for follows:', err.message));
         if (!out.ok) ctx.log.warn(`[Shoes] Today did not add a drop reminder: ${out.detail}`);
         // Only a refusal surely made nothing; a timeout or a 5xx may have made it, so the notice does not open with "could not".
         // Not the keyed wording ("never added twice"): the page the person lands on draws a new form key, so a press there is a new key.
-        const notice = !out.ok ? (out.refused ? `Could not add it to Today. ${todayFailureNotice(out)}` : todayFailureNotice(out))
+        const notice = !out.ok ? (out.refused ? (idempotencyKey ? keyedRefusalNotice(out) : `Could not add it to Today. ${todayFailureNotice(out)}`) : todayFailureNotice(out))
             : raffle ? `The raffle is on your OpenVibe.Today agenda, from when it opens to when it closes. ${views.DROP_REMINDER_AUDIENCE} Enter it yourself on the official page; Shoes never enters it.`
                 : `The drop is on your OpenVibe.Today agenda. ${views.DROP_REMINDER_AUDIENCE} Today carries the reminder; Shoes never enters the raffle.`;
         return res.redirect(302, `/drops?notice=${encodeURIComponent(notice)}`);
