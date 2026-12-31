@@ -47,7 +47,15 @@ function createUpstreams({ config, fetchImpl = globalThis.fetch, log = console, 
                     await sleep(Math.min(10_000, Math.max(500, (Number.isFinite(retry) && retry > 0 ? retry : 1) * 1000)));
                     continue;
                 }
-                if (!res.ok) throw new UpstreamError(`${method} ${url} answered ${res.status}`, { status: res.status === 429 ? 429 : 502, code: res.status === 429 ? 'shoes.rate_limited' : 'shoes.upstream_failed', upstream: res.status });
+                if (!res.ok) {
+                    const err = new UpstreamError(`${method} ${url} answered ${res.status}`, { status: res.status === 429 ? 429 : 502, code: res.status === 429 ? 'shoes.rate_limited' : 'shoes.upstream_failed', upstream: res.status });
+                    // A 409 can mean something else. Keep only Today's explicit pending receipt, never its raw body.
+                    if (res.status === 409) {
+                        try { err.todayPending = JSON.parse(text)?.code === 'today.idempotency_in_progress'; }
+                        catch { /* an unknown reply remains unknown */ }
+                    }
+                    throw err;
+                }
                 if (json) { try { return JSON.parse(text); } catch { throw new UpstreamError(`${url} did not answer JSON`, { status: 502 }); } }
                 return text;
             } catch (err) {
@@ -230,7 +238,8 @@ function createUpstreams({ config, fetchImpl = globalThis.fetch, log = console, 
             return { ok: true, event };
         } catch (err) {
             const refused = Number.isInteger(err.upstream) && err.upstream >= 400 && err.upstream < 500 && err.upstream !== 409;
-            return { ok: false, refused, code: err.code || 'shoes.today_failed', detail: err.message };
+            return { ok: false, refused, code: err.code || 'shoes.today_failed', detail: err.message,
+                ...(idempotencyKey && err.todayPending === true ? { pending: true } : {}) };
         }
     }
 
@@ -272,6 +281,7 @@ function createUpstreams({ config, fetchImpl = globalThis.fetch, log = console, 
  * the earlier send may already be on Today, and the next press replays the same key.
  */
 function todayFailureNotice(sent, { keyed = false, retry = false } = {}) {
+    if (sent && sent.pending === true) return 'OpenVibe.Today is still adding the reminder. Look on Today in a moment before you add it again.';
     const noToken = Boolean(sent && sent.code === 'shoes.today_no_token');
     if (sent && sent.refused && keyed && retry) {
         return `${noToken ? 'This session has no Network token, so Shoes could not ask OpenVibe.Today this time.' : 'OpenVibe.Today said no this time.'}`
@@ -283,4 +293,12 @@ function todayFailureNotice(sent, { keyed = false, retry = false } = {}) {
         : 'OpenVibe.Today did not answer in time, so the reminder may have been added. Look on Today before you add it again.';
 }
 
-module.exports = { createUpstreams, UpstreamError, todayFailureNotice };
+/** The follow page's display totals: pending is waiting, not failed. Leave other failures' caveats intact. */
+function noteTodayFailure(out, sent, { retry = false } = {}) {
+    if (sent.pending === true) { out.waiting++; return; }
+    out.failed++;
+    const surelyNot = sent.refused && !retry;
+    if (!out.detail || !surelyNot) out.detail = todayFailureNotice(sent, { keyed: true, retry });
+}
+
+module.exports = { createUpstreams, UpstreamError, todayFailureNotice, noteTodayFailure };
