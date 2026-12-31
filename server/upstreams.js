@@ -265,12 +265,19 @@ function createUpstreams({ config, fetchImpl = globalThis.fetch, log = console, 
 
 /**
  * The words a person reads when Today did not add a reminder. Today's own error names its internal address (the
- * request line of the failed POST), so it goes to the log only, never onto a page. A refusal made nothing for sure;
- * any other failure (a timeout, a 5xx, no answer) may have made the event: with an Idempotency-Key a retry answers
- * the same event, without one a retry may add a second, so the person is told to look on Today first.
+ * request line of the failed POST), so it goes to the log only, never onto a page. A refusal of a first send made
+ * nothing for sure; any other failure (a timeout, a 5xx, no answer) may have made the event: with an Idempotency-Key
+ * a retry answers the same event, without one a retry may add a second, so the person is told to look on Today first.
+ * A refused retry of a keyed send (retry: true) says neither: Today checks the token and the body before the key, so
+ * the earlier send may already be on Today, and the next press replays the same key.
  */
-function todayFailureNotice(sent, { keyed = false } = {}) {
-    if (sent && sent.code === 'shoes.today_no_token') return sent.detail;
+function todayFailureNotice(sent, { keyed = false, retry = false } = {}) {
+    const noToken = Boolean(sent && sent.code === 'shoes.today_no_token');
+    if (sent && sent.refused && keyed && retry) {
+        return `${noToken ? 'This session has no Network token, so Shoes could not ask OpenVibe.Today this time.' : 'OpenVibe.Today said no this time.'}`
+            + ' An earlier press may already have put it on Today: look there before you add it another way. Pressing again never adds it twice.';
+    }
+    if (noToken) return sent.detail;
     if (sent && sent.refused) return 'OpenVibe.Today said no, so the reminder was not added.';
     return keyed ? 'OpenVibe.Today did not answer in time. Press again in a few minutes; it is never added twice.'
         : 'OpenVibe.Today did not answer in time, so the reminder may have been added. Look on Today before you add it again.';

@@ -40,6 +40,23 @@ const HOUR = 3600_000;
             return noticeOf(res);
         };
 
+        await check('a refused retry of a keyed send (a follow\'s "Add to Today") never says it was not added', async () => {
+            const { todayFailureNotice } = require('../server/upstreams');
+            const line = `POST ${internal}/api/v1/events answered`;
+            const cases = [
+                { ok: false, refused: true, code: 'shoes.upstream_failed', detail: `${line} 401` },
+                { ok: false, refused: true, code: 'shoes.upstream_failed', detail: `${line} 422` },
+                await t.ctx.upstreams.createTodayEvent({ title: 'x' }, { token: null, idempotencyKey: 'k' }),
+            ];
+            for (const sent of cases) {
+                const notice = todayFailureNotice(sent, { keyed: true, retry: true });
+                assert(!leaks(notice), notice);
+                assert(!notice.includes('was not added') && notice.includes('may already have put it on Today'), notice);
+                // A first send that is refused made nothing, and still says so.
+                assert(todayFailureNotice(sent, { keyed: true }).includes('was not added'), todayFailureNotice(sent, { keyed: true }));
+            }
+        });
+
         for (const [name, send] of [['kids remeasure', kids], ['drop "Remind me"', remind]]) {
             await check(`${name}: Today answers 503: plain words, the address only in the log`, async () => {
                 today.todayHook = () => ({ status: 503 });

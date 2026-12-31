@@ -141,8 +141,11 @@ function createFollows(s, { upstreams, log = console }) {
                 continue;
             }
             out.failed++;
-            // Plain words for the page; Today's own error names an internal address, so it only goes to the log.
-            out.detail = todayFailureNotice(sent, { keyed: true });
+            // Plain words for the page; Today's own error names an internal address, so it only goes to the log. A
+            // refused first send made nothing; anything else may be on Today, and one notice speaks for every failure
+            // of this press, so a later sure "not added" never replaces an earlier "may already be on Today".
+            const surelyNot = sent.refused && claim.fresh;
+            if (!out.detail || !surelyNot) out.detail = todayFailureNotice(sent, { keyed: true, retry: !claim.fresh });
             if (sent.refused && claim.fresh) {
                 log.warn(`[Open.Shoes] Today refused a follow reminder: ${sent.detail}`);
                 await db.exec("DELETE FROM shoe_follow_reminders WHERE subject = $1 AND release_key = $2 AND idem_key = $3 AND status = 'sending'", [subject, m.release_key, claim.idem_key]);
