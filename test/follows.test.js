@@ -210,6 +210,27 @@ const drop = (key, o) => ({
             assert(decodeURIComponent(back.headers.get('location')).includes('2 drops are now on'), back.headers.get('location'));
         });
 
+        await check('a press that adds one release and has a refused retry of another: the page shows the whole notice', async () => {
+            await t.get('/follows', { as: ada, form: { kind: 'brand', name: 'Brooks' } });
+            const first = await cat.upsertDrop(drop('brooks-1', { brand: 'Brooks', model: 'Ghost', colourway: 'Black', releaseAt: at(153 * HOUR) }));
+            // The first release is made at Today, but the reply comes after Shoes stopped waiting.
+            today.todayHook = ({ body }) => (body.title.includes('Brooks') ? { delayMs: 1500 } : null);
+            await t.get('/follows/remind', { as: ada, form: { go: '1' } });
+            // Minutes later a second release matches; Today adds it but refuses the retry of the first.
+            skew += 3 * 60_000;
+            await cat.upsertDrop(drop('brooks-2', { brand: 'Brooks', model: 'Ghost', colourway: 'White', releaseAt: at(154 * HOUR) }));
+            today.todayHook = ({ body }) => (body.title.includes('Brooks') && body.starts_at === first.release_at ? { status: 422 } : null);
+            try {
+                const press = await t.get('/follows/remind', { as: ada, form: { go: '1' } });
+                const said = decodeURIComponent(new URL(press.headers.get('location'), 'http://x').searchParams.get('notice'));
+                assert(said.includes('1 drop is now on') && said.includes('may already have put it on Today'), said);
+                // The page reads the notice back from the address: the caveat must be there to its last word.
+                const page = await t.get(`/follows?notice=${encodeURIComponent(said)}`, { as: ada });
+                assert(page.text.includes('look there before you add it another way. Pressing again never adds it twice.'), page.text.match(/sh-notice[^<]*/));
+            } finally { today.todayHook = null; }
+            await t.get('/follows/remind', { as: ada, form: { go: '1' } });
+        });
+
         await check('"Remind me" pressed while follows are off still counts once they are on', async () => {
             const gt = await cat.upsertDrop(drop('asics-gt', { brand: 'Asics', model: 'GT-2160', colourway: 'Silver', releaseAt: at(160 * HOUR) }));
             t.ctx.config.follows.enabled = false;

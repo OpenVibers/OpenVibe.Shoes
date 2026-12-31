@@ -64,6 +64,7 @@ const HOUR = 3600_000;
                     const notice = await send();
                     assert(!leaks(notice), `the notice names Today's internal address: ${notice}`);
                     assert(notice.includes('OpenVibe.Today did not answer in time, so the reminder may have been added.'), notice);
+                    assert(!/could not add/i.test(notice), `a 5xx may come after the event was made: ${notice}`);
                     assert(!/never added twice/.test(notice), `no Idempotency-Key here, so it cannot promise that: ${notice}`);
                     assert(t.logs().includes(`${internal}/api/v1/events answered 503`), 'the operator still sees the error');
                 } finally { today.todayHook = null; }
@@ -75,6 +76,7 @@ const HOUR = 3600_000;
                     const notice = await send();
                     assert(!leaks(notice), notice);
                     assert(notice.includes('OpenVibe.Today said no, so the reminder was not added.'), notice);
+                    assert(/could not add/i.test(notice), `a sure refusal still says so first: ${notice}`);
                 } finally { today.todayHook = null; }
             });
 
@@ -86,6 +88,8 @@ const HOUR = 3600_000;
                     assert(!leaks(notice), notice);
                     assert(notice.includes('may have been added') && notice.includes('Look on Today before you add it again.'), notice);
                     assert(!/Reminder added|is on your OpenVibe.Today agenda/.test(notice), notice);
+                    // Today did make it, so the notice does not open by saying it could not.
+                    assert(!/could not add/i.test(notice), notice);
                     equal(today.todayEvents, made + 1, 'Today did make the event');
                 } finally { today.todayHook = null; }
                 await new Promise((r) => setTimeout(r, 800));
