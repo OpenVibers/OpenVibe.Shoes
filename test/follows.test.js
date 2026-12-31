@@ -173,7 +173,11 @@ const drop = (key, o) => ({
             skew += 3 * 60_000;
             today.todayHook = ({ body }) => (body.title.includes('Vans') ? { status: 401 } : null);
             const refused = await t.get('/follows/remind', { as: ada, form: { go: '1' } });
-            assert(decodeURIComponent(refused.headers.get('location')).includes('could not be added'), refused.headers.get('location'));
+            const said = decodeURIComponent(refused.headers.get('location'));
+            assert(said.includes('could not be added'), said);
+            // The first send may be on Today: the notice must not say it was not added, nor name Today's address.
+            assert(!said.includes('was not added') && said.includes('may already have put it on Today'), said);
+            assert(!said.includes(new URL(t.ctx.config.today.internalUrl).host) && !/answered \d{3}|\/api\/v1\/events/.test(said), said);
             equal(await db.value("SELECT r.status FROM shoe_follow_reminders r JOIN shoe_drops d ON d.id = r.drop_id WHERE d.brand = 'Vans'"), 'sending');
             // Signed in again: the next press sends the same key at once, and Today answers the event it made.
             today.todayHook = null;
@@ -184,6 +188,47 @@ const drop = (key, o) => ({
             equal(new Set(vans.map((r) => r.headers['idempotency-key'])).size, 1);
             equal(today.todayEvents, made);
             equal(await db.value("SELECT r.status FROM shoe_follow_reminders r JOIN shoe_drops d ON d.id = r.drop_id WHERE d.brand = 'Vans'"), 'sent');
+        });
+
+        await check('one press with a refused retry and a refused first send: the notice keeps "may already be on Today"', async () => {
+            await t.get('/follows', { as: ada, form: { kind: 'brand', name: 'Reebok' } });
+            await cat.upsertDrop(drop('reebok-1', { brand: 'Reebok', model: 'Club C', colourway: 'Chalk', releaseAt: at(151 * HOUR) }));
+            // The first release's first send is made at Today, but the reply comes after Shoes stopped waiting.
+            today.todayHook = ({ body }) => (body.title.includes('Reebok') ? { delayMs: 1500 } : null);
+            await t.get('/follows/remind', { as: ada, form: { go: '1' } });
+            // Minutes later a second release matches, and the session has expired: Today refuses both sends of the
+            // next press, the retry of the first and the first send of the second (which is sent last).
+            skew += 3 * 60_000;
+            await cat.upsertDrop(drop('reebok-2', { brand: 'Reebok', model: 'Club C', colourway: 'Navy', releaseAt: at(152 * HOUR) }));
+            today.todayHook = ({ body }) => (body.title.includes('Reebok') ? { status: 401 } : null);
+            const refused = await t.get('/follows/remind', { as: ada, form: { go: '1' } });
+            const said = decodeURIComponent(refused.headers.get('location'));
+            assert(said.includes('2 could not be added'), said);
+            assert(!said.includes('was not added') && said.includes('may already have put it on Today'), said);
+            today.todayHook = null;
+            const back = await t.get('/follows/remind', { as: ada, form: { go: '1' } });
+            assert(decodeURIComponent(back.headers.get('location')).includes('2 drops are now on'), back.headers.get('location'));
+        });
+
+        await check('a press that adds one release and has a refused retry of another: the page shows the whole notice', async () => {
+            await t.get('/follows', { as: ada, form: { kind: 'brand', name: 'Brooks' } });
+            const first = await cat.upsertDrop(drop('brooks-1', { brand: 'Brooks', model: 'Ghost', colourway: 'Black', releaseAt: at(153 * HOUR) }));
+            // The first release is made at Today, but the reply comes after Shoes stopped waiting.
+            today.todayHook = ({ body }) => (body.title.includes('Brooks') ? { delayMs: 1500 } : null);
+            await t.get('/follows/remind', { as: ada, form: { go: '1' } });
+            // Minutes later a second release matches; Today adds it but refuses the retry of the first.
+            skew += 3 * 60_000;
+            await cat.upsertDrop(drop('brooks-2', { brand: 'Brooks', model: 'Ghost', colourway: 'White', releaseAt: at(154 * HOUR) }));
+            today.todayHook = ({ body }) => (body.title.includes('Brooks') && body.starts_at === first.release_at ? { status: 422 } : null);
+            try {
+                const press = await t.get('/follows/remind', { as: ada, form: { go: '1' } });
+                const said = decodeURIComponent(new URL(press.headers.get('location'), 'http://x').searchParams.get('notice'));
+                assert(said.includes('1 drop is now on') && said.includes('may already have put it on Today'), said);
+                // The page reads the notice back from the address: the caveat must be there to its last word.
+                const page = await t.get(`/follows?notice=${encodeURIComponent(said)}`, { as: ada });
+                assert(page.text.includes('look there before you add it another way. Pressing again never adds it twice.'), page.text.match(/sh-notice[^<]*/));
+            } finally { today.todayHook = null; }
+            await t.get('/follows/remind', { as: ada, form: { go: '1' } });
         });
 
         await check('"Remind me" pressed while follows are off still counts once they are on', async () => {

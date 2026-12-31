@@ -24,6 +24,7 @@ const views = require('../views');
 const discovery = require('./discovery');
 const productCatalog = require('../product-catalog');
 const reminderKeys = require('../reminder-key');
+const { todayFailureNotice } = require('../upstreams');
 
 // The one Share sheet (openvibe-shared ov-share.js): its stylesheet and script, and the gate that draws itself from
 // markup. A page with a Share button needs the shared navbar, which loads the sheet on the first press.
@@ -46,7 +47,10 @@ function createPageRoutes(ctx) {
     const page = (req, res, o, status = 200) => send(res, status, { viewer: req.viewer, config, path: req.originalUrl, ...o });
     const signedIn = (req) => req.viewer && req.viewer.kind === 'user' && req.viewer.subject;
     const base = () => String(config.baseUrl).replace(/\/+$/, '');
-    const noticeOf = (req) => (typeof req.query.notice === 'string' ? req.query.notice.slice(0, 240) : null);
+    // Bounded, but long enough for the longest notice Shoes itself composes (a follow press that adds some, has some
+    // still being added, a refused retry and more to send is about 450 characters): a cut one drops its last caveat.
+    const NOTICE_MAX = 600;
+    const noticeOf = (req) => (typeof req.query.notice === 'string' ? req.query.notice.slice(0, NOTICE_MAX) : null);
     const followsOn = () => Boolean(config.follows && config.follows.enabled);
     const guardOrigin = (req, res) => {
         if (req.viewer && req.viewer.kind === 'user' && req.viewer.token && !sameOrigin(req, base())) {
@@ -168,7 +172,12 @@ function createPageRoutes(ctx) {
         const idempotencyKey = reminderKeys.reminderKey('kids', { subject: req.viewer.subject, form: req.body.idem, parts: [nickname, size, stage] });
         const out = await upstreams.createTodayEvent({ kind: 'event', title: `Remeasure ${display}kids’ feet`.slice(0, 120), description: `Current shoe size: ${size}. Recheck both feet and compare with the shoe maker’s chart. This reminder contains no birthday.`, starts_at: due.toISOString(), tz: 'UTC', visibility: 'followers' }, { token: req.viewer.token, idempotencyKey });
         if (reminderKeys.replayedCancelled(out)) return res.redirect(302, `/kids?notice=${encodeURIComponent(CANCELLED_NOTICE)}`);
-        const notice = out.ok ? `Reminder added to Today for ${due.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}. People who follow you on Today can see it.` : `Today could not add the reminder: ${out.detail}`;
+        // Today's own error names its internal address: it goes to the log, and the person reads plain words.
+        if (!out.ok) ctx.log.warn(`[Shoes] Today did not add a kids remeasure reminder: ${out.detail}`);
+        // Only a refusal surely made nothing; a timeout or a 5xx may have made it, so the notice does not open with "could not".
+        // Not the keyed wording ("never added twice"): the page the person lands on draws a new form key, so a press there is a new key.
+        const notice = out.ok ? `Reminder added to Today for ${due.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}. People who follow you on Today can see it.`
+            : out.refused ? `Today could not add the reminder. ${todayFailureNotice(out)}` : todayFailureNotice(out);
         return res.redirect(302, `/kids?notice=${encodeURIComponent(notice)}`);
     });
 
@@ -299,7 +308,10 @@ function createPageRoutes(ctx) {
         if (reminderKeys.replayedCancelled(out)) return res.redirect(302, `/drops?notice=${encodeURIComponent(CANCELLED_NOTICE)}`);
         // Noted whether or not follows are on, so a release reminded before they are turned on is not added again then.
         if (out.ok) await ctx.follows.noteReminded(req.viewer.subject, drop, out.event && out.event.id).catch((err) => ctx.log.warn('[Shoes] a reminder was not noted for follows:', err.message));
-        const notice = !out.ok ? `Could not add it to Today: ${out.detail}`
+        if (!out.ok) ctx.log.warn(`[Shoes] Today did not add a drop reminder: ${out.detail}`);
+        // Only a refusal surely made nothing; a timeout or a 5xx may have made it, so the notice does not open with "could not".
+        // Not the keyed wording ("never added twice"): the page the person lands on draws a new form key, so a press there is a new key.
+        const notice = !out.ok ? (out.refused ? `Could not add it to Today. ${todayFailureNotice(out)}` : todayFailureNotice(out))
             : raffle ? `The raffle is on your OpenVibe.Today agenda, from when it opens to when it closes. ${views.DROP_REMINDER_AUDIENCE} Enter it yourself on the official page; Shoes never enters it.`
                 : `The drop is on your OpenVibe.Today agenda. ${views.DROP_REMINDER_AUDIENCE} Today carries the reminder; Shoes never enters the raffle.`;
         return res.redirect(302, `/drops?notice=${encodeURIComponent(notice)}`);

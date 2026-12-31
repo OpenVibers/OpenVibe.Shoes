@@ -93,6 +93,30 @@ const noticeOf = (res) => decodeURIComponent(res.headers.get('location').replace
             equal(keyOf(before + 1), undefined, 'a form key Shoes did not draw is not used');
         });
 
+        await check('a keyed press that fails reads main\'s plain words: no Today address, no "never added twice"', async () => {
+            const internal = t.ctx.config.today.internalUrl;
+            const leaks = (n) => n.includes(new URL(internal).host) || n.includes('/api/v1/events') || /https?:\/\//.test(n) || /answered \d{3}/.test(n);
+            const d = await t.ctx.catalogue.upsertDrop({ brand: 'Asics', model: 'Gel-Kayano 14', colourway: 'Grey', price: 15000, currency: 'USD', sourceName: 'Asics', sourceUrl: 'https://www.asics.com/us/en-us/gel-kayano-14', sourceKey: 'idem-fail', releaseAt: at(70 * HOUR) });
+            const presses = [
+                async () => kids(ada, kidsForm(formKeyOf((await t.get('/kids', { as: ada })).text))),
+                async () => t.get(`/drops/${encodeURIComponent(d.id)}/remind`, { as: ada, method: 'POST', form: { idem: formKeyOf((await t.get('/drops', { as: ada })).text) } }),
+            ];
+            for (const press of presses) {
+                for (const [status, says] of [[503, 'may have been added. Look on Today before you add it again.'], [422, 'OpenVibe.Today said no, so the reminder was not added.']]) {
+                    const before = today.todayRequests.length;
+                    today.todayHook = () => ({ status });
+                    let res;
+                    try { res = await press(); } finally { today.todayHook = null; }
+                    assert(keyOf(before), 'the press was keyed');
+                    const notice = noticeOf(res);
+                    assert(!leaks(notice), `the notice names Today's internal address: ${notice}`);
+                    assert(notice.includes(says), notice);
+                    // The page the person lands on draws a new form key, so pressing there is not the same key.
+                    assert(!/never added twice/.test(notice), notice);
+                }
+            }
+        });
+
         const shoe = { brand: 'Asics', model: 'Gel-Kayano 14', colourway: 'Cream', price: 15000, currency: 'USD', sourceName: 'Asics', sourceUrl: 'https://www.asics.com/us/en-us/gel-kayano-14' };
         const remind = (as, d, idem) => t.get(`/drops/${encodeURIComponent(d.id)}/remind`, { as, method: 'POST', form: idem ? { idem } : {} });
 
