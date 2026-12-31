@@ -263,4 +263,17 @@ function createUpstreams({ config, fetchImpl = globalThis.fetch, log = console, 
     };
 }
 
-module.exports = { createUpstreams, UpstreamError };
+/**
+ * The words a person reads when Today did not add a reminder. Today's own error names its internal address (the
+ * request line of the failed POST), so it goes to the log only, never onto a page. A refusal made nothing for sure;
+ * any other failure (a timeout, a 5xx, no answer) may have made the event: with an Idempotency-Key a retry answers
+ * the same event, without one a retry may add a second, so the person is told to look on Today first.
+ */
+function todayFailureNotice(sent, { keyed = false } = {}) {
+    if (sent && sent.code === 'shoes.today_no_token') return sent.detail;
+    if (sent && sent.refused) return 'OpenVibe.Today said no, so the reminder was not added.';
+    return keyed ? 'OpenVibe.Today did not answer in time. Press again in a few minutes; it is never added twice.'
+        : 'OpenVibe.Today did not answer in time, so the reminder may have been added. Look on Today before you add it again.';
+}
+
+module.exports = { createUpstreams, UpstreamError, todayFailureNotice };

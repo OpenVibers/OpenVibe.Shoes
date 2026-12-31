@@ -21,6 +21,7 @@ const parse = require('./domain/parse');
 const { wireDrop } = require('./catalogue');
 const { groupDrops } = require('./views');
 const { raffleReminder, DROP_REMINDER_VISIBILITY } = require('./domain/drops');
+const { todayFailureNotice } = require('./upstreams');
 
 const KINDS = ['brand', 'collaborator'];
 const MAX_FOLLOWS = 50;
@@ -141,8 +142,7 @@ function createFollows(s, { upstreams, log = console }) {
             }
             out.failed++;
             // Plain words for the page; Today's own error names an internal address, so it only goes to the log.
-            out.detail = sent.code === 'shoes.today_no_token' ? sent.detail
-                : sent.refused ? 'OpenVibe.Today said no.' : 'OpenVibe.Today did not answer in time. Press again in a few minutes; it is never added twice.';
+            out.detail = todayFailureNotice(sent, { keyed: true });
             if (sent.refused && claim.fresh) {
                 log.warn(`[Open.Shoes] Today refused a follow reminder: ${sent.detail}`);
                 await db.exec("DELETE FROM shoe_follow_reminders WHERE subject = $1 AND release_key = $2 AND idem_key = $3 AND status = 'sending'", [subject, m.release_key, claim.idem_key]);
