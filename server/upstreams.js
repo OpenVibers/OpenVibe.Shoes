@@ -193,7 +193,10 @@ function createUpstreams({ config, fetchImpl = globalThis.fetch, log = console, 
             const watch = res && res.watch ? res.watch : res;
             return { ok: true, watch };
         } catch (err) {
-            return { ok: false, code: err.code || 'shoes.watch_failed', detail: err.message };
+            // The raw error names Watch's internal address: it goes to the log only (see watchFailureNotice).
+            log.warn('[Open.Shoes] Watch did not connect a watch:', err.message);
+            const refused = Number.isInteger(err.upstream) && err.upstream >= 400 && err.upstream < 500;
+            return { ok: false, refused, code: err.code || 'shoes.watch_failed', detail: err.message };
         }
     }
 
@@ -301,4 +304,18 @@ function noteTodayFailure(out, sent, { retry = false } = {}) {
     if (!out.detail || !surelyNot) out.detail = todayFailureNotice(sent, { keyed: true, retry });
 }
 
-module.exports = { createUpstreams, UpstreamError, todayFailureNotice, noteTodayFailure };
+/**
+ * The words a person reads when Watch did not connect a watch: the API JSON note, the notice on the page and
+ * the note saved on Shoes that /watches shows. Watch's own error names its internal address (the request line
+ * of the failed POST), so it goes to the log only, never to a person (the twin of todayFailureNotice). The
+ * no-token detail is Shoes' own words and names nothing inside the network, so it stands as it is. A refusal
+ * made nothing for sure; any other failure (a timeout, a 5xx, no answer) may have made the watch there.
+ */
+function watchFailureNotice(sent) {
+    if (!sent || sent.ok) return '';
+    if (sent.code === 'shoes.watch_no_token') return sent.detail;
+    if (sent.refused) return 'OpenVibe.Watch said no, so the watch was not connected there.';
+    return 'OpenVibe.Watch did not answer in time, so the watch may have been created there. Look in OpenVibe.Watch before you add it again.';
+}
+
+module.exports = { createUpstreams, UpstreamError, todayFailureNotice, noteTodayFailure, watchFailureNotice };

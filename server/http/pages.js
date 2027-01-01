@@ -24,7 +24,7 @@ const views = require('../views');
 const discovery = require('./discovery');
 const productCatalog = require('../product-catalog');
 const reminderKeys = require('../reminder-key');
-const { todayFailureNotice } = require('../upstreams');
+const { todayFailureNotice, watchFailureNotice } = require('../upstreams');
 
 // The one Share sheet (openvibe-shared ov-share.js): its stylesheet and script, and the gate that draws itself from
 // markup. A page with a Share button needs the shared navbar, which loads the sheet on the first press.
@@ -242,9 +242,9 @@ function createPageRoutes(ctx) {
         await catalogue.createWatch({
             subject: req.viewer.subject, kind: 'price', modelId: model.id, slug: model.slug, size, condition,
             threshold, currency: 'USD', remoteId: out.ok && out.watch ? out.watch.id : null,
-            status: out.ok ? 'active' : 'not_connected', note: out.ok ? null : out.detail,
+            status: out.ok ? 'active' : 'not_connected', note: out.ok ? null : watchFailureNotice(out),
         });
-        const notice = out.ok ? 'Your watch is in OpenVibe.Watch. It will tell you when the all-in price drops below your number.' : `Saved on Shoes, but not connected to OpenVibe.Watch yet: ${out.detail}`;
+        const notice = out.ok ? 'Your watch is in OpenVibe.Watch. It will tell you when the all-in price drops below your number.' : `Saved on Shoes, but not connected to OpenVibe.Watch yet: ${watchFailureNotice(out)}`;
         return res.redirect(302, `/watches?notice=${encodeURIComponent(notice)}`);
     });
 
@@ -273,9 +273,9 @@ function createPageRoutes(ctx) {
         await catalogue.createWatch({
             subject: req.viewer.subject, kind: 'link', sourceUrl: checkedUrl.url,
             remoteId: out.ok && out.watch ? out.watch.id : null,
-            status: out.ok ? 'active' : 'not_connected', note: out.ok ? null : out.detail,
+            status: out.ok ? 'active' : 'not_connected', note: out.ok ? null : watchFailureNotice(out),
         });
-        const notice = out.ok ? 'The listing is a Watch in OpenVibe.Watch. It applies its own fetch rules to every check.' : `Saved on Shoes, but not connected to OpenVibe.Watch yet: ${out.detail}`;
+        const notice = out.ok ? 'The listing is a Watch in OpenVibe.Watch. It applies its own fetch rules to every check.' : `Saved on Shoes, but not connected to OpenVibe.Watch yet: ${watchFailureNotice(out)}`;
         return res.redirect(302, `/watches?notice=${encodeURIComponent(notice)}`);
     });
 
