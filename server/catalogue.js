@@ -387,11 +387,17 @@ function createCatalogue(s, { staleHours = 48, sharing = null } = {}) {
         }));
     }
 
-    /** The size-price curve: the lowest all-in price per size, and what it costs against the model's middle. */
+    /**
+     * The size-price curve: the lowest price per size, and what it costs against the model's middle. A size whose
+     * lowest offer states no shipping is "at least" that price, plus shipping (12-28): min_shipping_known says which.
+     * On a tie the offer with stated shipping wins, since that price really is all-in.
+     */
     async function curve(modelId) {
         const rows = await db.many(
             `SELECT o.size AS size,
                     MIN(o.price_amount + COALESCE(o.shipping_amount, 0)) AS min_price,
+                    (ARRAY_AGG(o.shipping_amount IS NOT NULL
+                        ORDER BY (o.price_amount + COALESCE(o.shipping_amount, 0)) ASC, (o.shipping_amount IS NULL) ASC))[1] AS min_shipping_known,
                     AVG(o.price_amount + COALESCE(o.shipping_amount, 0)) AS avg_price,
                     COUNT(*)::int AS offers,
                     COUNT(DISTINCT o.store_domain)::int AS stores,
@@ -404,6 +410,7 @@ function createCatalogue(s, { staleHours = 48, sharing = null } = {}) {
         const points = rows.map((r) => ({
             size: r.size,
             min_price: num(r.min_price),
+            min_shipping_known: r.min_shipping_known === true || r.min_shipping_known === 't',
             avg_price: num(r.avg_price),
             offers: Number(r.offers) || 0,
             stores: Number(r.stores) || 0,

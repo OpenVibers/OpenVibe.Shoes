@@ -127,20 +127,27 @@ function historyChart(points) {
         + `<figcaption><span>Lowest listed price by day</span><b>${money(points[points.length - 1].price)}</b><small>${esc(points[0].day)} to ${esc(points[points.length - 1].day)} · ${points.length} day${points.length === 1 ? '' : 's'} of Shoes' own snapshots</small></figcaption></figure>`;
 }
 
-/** The size-price curve as bars (real points only). */
+/** The size-price curve as bars (real points only). A size whose lowest offer states no shipping says "plus shipping". */
 function curveBars(curve) {
     if (!curve || !curve.points.length) return '<p class="sh-muted">Sizes are not stated by the sources yet, so there is no size-price curve. It appears when a store names the size.</p>';
     const max = Math.max(...curve.points.map((p) => p.min_price || 0), 1);
-    return `<div class="sh-curve" role="list" aria-label="Lowest all-in price by size">${curve.points.slice(0, 40).map((p) => `<div class="sh-curve-point" role="listitem">`
+    return `<div class="sh-curve" role="list" aria-label="Lowest ${curveAllIn(curve) ? 'all-in ' : ''}price by size">${curve.points.slice(0, 40).map((p) => `<div class="sh-curve-point" role="listitem">`
         + `<span class="sh-curve-size">${esc(p.size)}</span><span class="sh-curve-bar" style="--h:${Math.max(4, Math.round(((p.min_price || 0) / max) * 100))}%"></span>`
-        + `<b>${money(p.min_price)}</b><small>${p.vs_median_percent == null ? '' : `${pct(p.vs_median_percent)} vs median`}</small></div>`).join('')}</div>`;
+        + `<b>${money(p.min_price)}</b>${p.min_shipping_known ? '' : '<small>plus shipping</small>'}`
+        + `<small>${p.vs_median_percent == null ? '' : `${pct(p.vs_median_percent)} vs median`}</small></div>`).join('')}</div>`;
+}
+
+/** "all-in" only when every size's lowest offer states its shipping. */
+function curveAllIn(curve) {
+    return curve.points.every((p) => p.min_price == null || p.min_shipping_known);
 }
 
 /** A size-price table, when sizes are known. */
 function curveTable(curve) {
     if (!curve || !curve.points.length) return '<p class="sh-muted">Not known yet: the offers we read name no size. A size-price curve is shown only from offers that state one.</p>';
-    return `<div class="sh-table-wrap"><table class="sh-table"><caption>Lowest all-in price per size, against the model's median size</caption><thead><tr><th scope="col">Size</th><th scope="col">Lowest all-in</th><th scope="col">vs median (${money(curve.median)})</th><th scope="col">Offers</th><th scope="col">Stores</th><th scope="col">Checked</th></tr></thead><tbody>`
-        + curve.points.map((p) => `<tr><td>${esc(p.size)}</td><td>${money(p.min_price)}</td><td>${pct(p.vs_median_percent)}</td><td>${p.offers}</td><td>${p.stores}</td><td>${esc(checked(p.checked_at))}</td></tr>`).join('')
+    const allIn = curveAllIn(curve) ? 'all-in ' : '';
+    return `<div class="sh-table-wrap"><table class="sh-table"><caption>Lowest ${allIn}price per size, against the model's median size</caption><thead><tr><th scope="col">Size</th><th scope="col">Lowest ${allIn || 'price'}</th><th scope="col">vs median (${money(curve.median)})</th><th scope="col">Offers</th><th scope="col">Stores</th><th scope="col">Checked</th></tr></thead><tbody>`
+        + curve.points.map((p) => `<tr><td>${esc(p.size)}</td><td>${p.min_shipping_known ? money(p.min_price) : `at least ${money(p.min_price)}<br><small class="sh-muted">plus shipping</small>`}</td><td>${pct(p.vs_median_percent)}</td><td>${p.offers}</td><td>${p.stores}</td><td>${esc(checked(p.checked_at))}</td></tr>`).join('')
         + '</tbody></table></div>';
 }
 
