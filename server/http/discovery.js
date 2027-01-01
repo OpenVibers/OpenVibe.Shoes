@@ -11,13 +11,13 @@ const seo = require('openvibe-shared/seo');
 const parse = require('../domain/parse');
 const cache = require('openvibe-shared/cache-policy');
 const { asyncRouter } = require('./router');
-const { siteJsonLd } = require('../render/layout');
+const { siteJsonLd, SUMMARY } = require('../render/layout');
 
 const SITE_NAME = 'Open.Shoes';
 const HOST = 'open.shoes';
-// The one home summary: JSON-LD, both llms summaries, the served home route
-// and the layout fallback (identical literal there, pinned by test) all serve this.
-const DESCRIPTION = "Every shoe, every market, the right price: a page per model with every store's all-in price, price history, the size-price curve and a watch for your size.";
+// The one home summary, defined once in the layout (render/layout.js): JSON-LD, both llms summaries and
+// the served home route serve it alongside the layout fallback and the WebSite node.
+const DESCRIPTION = SUMMARY;
 const DISALLOW = ['/auth/', '/api/', '/internal', '/metrics', '/watches', '/track'];
 
 function siteUpdated() {

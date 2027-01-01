@@ -29,6 +29,8 @@ const NAV = [
     { label: 'Developers', href: '/developers', icon: 'code', more: true },
 ];
 const API_BASE = 'https://open.shoes';
+// The one home summary: the layout fallback, the WebSite node and (via discovery's DESCRIPTION) the home
+// JSON-LD and both llms summaries all serve this constant, so a page never shows two site descriptions.
 const SUMMARY = 'Every shoe, every market, the right price: a page per model with every store\'s all-in price, price history, the size-price curve and a watch for your size.';
 
 /**
@@ -127,4 +129,4 @@ function send(res, status, o) {
     res.status(status).type('html').send(layout(o));
 }
 
-module.exports = { layout, send, renderPage: layout, siteJsonLd, asset, assetVersion, setRelease, SITE_NAME, MENU_NAME, TAGLINE, NETWORK_URL, NAV, API_BASE };
+module.exports = { layout, send, renderPage: layout, siteJsonLd, asset, assetVersion, setRelease, SITE_NAME, MENU_NAME, TAGLINE, SUMMARY, NETWORK_URL, NAV, API_BASE };
