@@ -251,7 +251,7 @@ function home({ facets = {}, dropping = [], dropsToday = [], popular = [], curve
         hero: { pageHead: { icon: 'shoe' },
             title: ROOM.line,
             lede: 'One page per shoe, every store\'s offer in one all-in price, the price history from Shoes\' own daily snapshots, and a watch that tells you when your size drops below your price.',
-            search: { action: '/shoes', name: 'q', placeholder: 'Search a shoe, a brand or a model', label: 'Search shoes', button: 'Search', hints: ['Air Max 90', 'Samba', 'Pegasus', 'New Balance 990'] },
+            search: { action: '/shoes', name: 'q', placeholder: 'Nike Pegasus, size 10', label: 'Search shoes', button: 'Search', hints: ['Nike Pegasus, size 10', 'Air Max 90', 'Samba', 'New Balance 990'] },
             chips: brands.map((b) => ({ label: b.value, href: `/shoes?brand=${encodeURIComponent(b.value)}` })),
             motif: shoeMotif(),
         },
