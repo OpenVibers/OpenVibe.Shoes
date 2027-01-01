@@ -155,7 +155,7 @@ function openapi(config = {}) {
                         shoe: { $ref: '#/components/schemas/Shoe' },
                         offers: { type: 'array', items: { $ref: '#/components/schemas/Offer' } },
                         history: { type: 'array', items: { type: 'object', properties: { day: { type: 'string', format: 'date' }, price: { type: 'number' }, offers: { type: 'integer' } } } },
-                        curve: { type: 'object', properties: { median: { type: 'number', nullable: true }, points: { type: 'array', items: { type: 'object' } } } },
+                        curve: { type: 'object', properties: { median: { type: 'number', nullable: true }, points: { type: 'array', items: { type: 'object', properties: { size: { type: 'string' }, min_price: { type: 'number', nullable: true }, min_shipping_known: { type: 'boolean', description: 'false: the lowest offer at this size states no shipping, so min_price is at least the price, plus shipping.' } } } } } },
                         facts: { type: 'array', items: { type: 'object', properties: { kind: { type: 'string' }, label: { type: 'string' }, value: { type: 'string' }, source_name: { type: 'string' }, source_url: { type: 'string' }, fetched_at: { type: 'string' } } } },
                         drops: { type: 'array', items: { $ref: '#/components/schemas/Drop' } },
                     },
