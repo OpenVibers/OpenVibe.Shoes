@@ -23,6 +23,7 @@ const { http } = require('openvibe-contracts');
 const { asyncRouter } = require('./router');
 const { openapi } = require('./openapi');
 const productCatalog = require('../product-catalog');
+const parse = require('../domain/parse');
 const { watchFailureNotice } = require('../upstreams');
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -43,10 +44,11 @@ function createApi(ctx) {
         const page = Math.max(1, Math.min(200, parseInt(req.query.page, 10) || 1));
         const limit = Math.max(1, Math.min(100, parseInt(req.query.limit, 10) || 24));
         const sort = SORTS.has(req.query.sort) ? req.query.sort : 'recent';
+        const typed = parse.searchOf(str(req.query.q, 80));
         const filters = {
-            q: str(req.query.q, 80) || null,
+            q: typed.q,
             brand: str(req.query.brand, 80) || null,
-            size: str(req.query.size, 12) || null,
+            size: str(req.query.size, 12) || typed.size || null,
             condition: CONDITIONS.has(req.query.condition) ? req.query.condition : null,
             store: str(req.query.store, 120) || null,
         };

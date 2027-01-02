@@ -245,9 +245,9 @@ function createCatalogue(s, { staleHours = 48, sharing = null } = {}) {
     async function listShoes({ q = null, brand = null, size = null, condition = null, store = null, sort = 'recent', limit = 24, offset = 0 } = {}) {
         const args = [];
         const where = [];
-        if (q) {
-            args.push(`%${String(q).trim()}%`);
-            where.push(`(m.name ILIKE $${args.length} OR m.brand ILIKE $${args.length} OR m.model ILIKE $${args.length})`);
+        for (const word of parse.searchWords(q)) {
+            args.push(`%${word}%`);
+            where.push(`(COALESCE(m.brand, '') || ' ' || COALESCE(m.model, '') || ' ' || COALESCE(m.name, '')) ILIKE $${args.length}`);
         }
         if (brand) { args.push(String(brand)); where.push(`m.brand = $${args.length}`); }
         if (size) {
@@ -309,9 +309,9 @@ function createCatalogue(s, { staleHours = 48, sharing = null } = {}) {
     async function countShoes({ q = null, brand = null, size = null, condition = null, store = null } = {}) {
         const args = [];
         const where = [];
-        if (q) {
-            args.push(`%${String(q).trim()}%`);
-            where.push(`(m.name ILIKE $${args.length} OR m.brand ILIKE $${args.length} OR m.model ILIKE $${args.length})`);
+        for (const word of parse.searchWords(q)) {
+            args.push(`%${word}%`);
+            where.push(`(COALESCE(m.brand, '') || ' ' || COALESCE(m.model, '') || ' ' || COALESCE(m.name, '')) ILIKE $${args.length}`);
         }
         if (brand) { args.push(String(brand)); where.push(`m.brand = $${args.length}`); }
         if (size) { args.push(String(size)); where.push(`EXISTS (SELECT 1 FROM shoe_offers o WHERE o.model_id = m.id AND o.active AND o.size = $${args.length})`); }
