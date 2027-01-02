@@ -98,7 +98,7 @@ function createPageRoutes(ctx) {
     r.get('/shoes', async (req, res) => {
         // "Nike Pegasus, size 10" (the home search's first hint) searches "Nike Pegasus" in size 10; a size chosen
         // in the size filter wins over one typed in the box.
-        const typed = parse.searchOf(typeof req.query.q === 'string' ? req.query.q.slice(0, 80) : '');
+        const typed = parse.searchOf(typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '');
         const q = typed.q || '';
         const brand = typeof req.query.brand === 'string' ? req.query.brand.trim().slice(0, 80) : '';
         const size = (typeof req.query.size === 'string' ? req.query.size.trim().slice(0, 12) : '') || typed.size || '';

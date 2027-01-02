@@ -60,6 +60,22 @@ const { home } = require('../server/views');
             assert(/2 models for “Nike Pegasus”/.test(res.text), 'both Pegasus models have size 9');
         });
 
+        await check('padded query: 80 spaces then "Pegasus" keeps Pegasus on the page and in the API', async () => {
+            // Chrome's native GET sends the pasted spaces as they are; trimming after the 80-character cap left
+            // only spaces, so the page emptied the box and dropped the filter (PR #485 review, C1).
+            const padded = encodeURIComponent(`${' '.repeat(80)}Pegasus`);
+            const page = await t.get(`/shoes?q=${padded}`);
+            equal(page.status, 200);
+            assert(/2 models for “Pegasus”/.test(page.text), 'the two Pegasus models, not the whole catalogue');
+            assert(/<input type="search" name="q" value="Pegasus"/.test(page.text), 'the box keeps Pegasus');
+            assert(!page.text.includes('Air Max 90</'), 'the filter is not dropped');
+            const api = (await t.get(`/api/v1/shoes?q=${padded}`)).json();
+            equal(api.total, 2, 'the API agrees with the page');
+            equal(api.filters.q, 'Pegasus');
+            const plain = await t.get('/shoes?q=Pegasus');
+            assert(/2 models for “Pegasus”/.test(plain.text), 'plain Pegasus is unchanged');
+        });
+
         await check('GET /api/v1/shoes?q=<the first hint> finds the Pegasus in size 10', async () => {
             const res = await t.get(`/api/v1/shoes?q=${encodeURIComponent(hint)}`);
             equal(res.status, 200);
