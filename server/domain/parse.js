@@ -177,6 +177,23 @@ function cleanSize(value) {
     return m[1] + m[2];
 }
 
+/**
+ * What a search box holds: its words and a size typed at the end of them. "Nike Pegasus, size 10" is
+ * { q: 'Nike Pegasus', size: '10' }, so the size goes to the size filter instead of being searched as text.
+ * A query without a trailing size comes back unchanged with size null.
+ */
+function searchOf(value) {
+    const t = String(value == null ? '' : value).trim();
+    const m = t.match(/^(.*?)[\s,;]*\bsize\s*(?:us\s*)?(\d{1,2}(?:\.\d)?[a-z]?)\s*$/i);
+    if (!m) return { q: t || null, size: null };
+    return { q: m[1].trim() || null, size: cleanSize(m[2]) };
+}
+
+/** A search's words, each matched on its own against a model's brand, model and name: "Nike Pegasus" → both. */
+function searchWords(value) {
+    return String(value == null ? '' : value).split(/[\s,;]+/).filter(Boolean).slice(0, 8);
+}
+
 /** new | used | deadstock | null (the source did not say). */
 function conditionOf(value) {
     const s = String(value == null ? '' : value).trim().toLowerCase();
@@ -226,5 +243,5 @@ function isStale(checkedAt, nowMs, staleHours) {
 
 module.exports = {
     BRANDS, BRAND_ALIASES, SIZE_RE, FOOTWEAR, SHOE_MODELS,
-    cleanName, slugFor, brandOf, modelOf, colourwayOf, isShoe, sizeOf, cleanSize, conditionOf, amountOf, allIn, dayOf, isStale,
+    cleanName, slugFor, brandOf, modelOf, colourwayOf, isShoe, sizeOf, cleanSize, searchOf, searchWords, conditionOf, amountOf, allIn, dayOf, isStale,
 };

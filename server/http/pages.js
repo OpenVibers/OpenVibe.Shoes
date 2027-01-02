@@ -21,6 +21,7 @@ const { asyncRouter } = require('./router');
 const { sameOrigin } = require('./principal');
 const { send } = require('../render/layout');
 const views = require('../views');
+const parse = require('../domain/parse');
 const discovery = require('./discovery');
 const productCatalog = require('../product-catalog');
 const reminderKeys = require('../reminder-key');
@@ -95,9 +96,12 @@ function createPageRoutes(ctx) {
     });
 
     r.get('/shoes', async (req, res) => {
-        const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
+        // "Nike Pegasus, size 10" (the home search's first hint) searches "Nike Pegasus" in size 10; a size chosen
+        // in the size filter wins over one typed in the box.
+        const typed = parse.searchOf(typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '');
+        const q = typed.q || '';
         const brand = typeof req.query.brand === 'string' ? req.query.brand.trim().slice(0, 80) : '';
-        const size = typeof req.query.size === 'string' ? req.query.size.trim().slice(0, 12) : '';
+        const size = (typeof req.query.size === 'string' ? req.query.size.trim().slice(0, 12) : '') || typed.size || '';
         const condition = ['new', 'used', 'deadstock'].includes(req.query.condition) ? req.query.condition : '';
         const store = typeof req.query.store === 'string' ? req.query.store.trim().slice(0, 120) : '';
         const sort = SORTS.has(req.query.sort) ? req.query.sort : 'recent';
