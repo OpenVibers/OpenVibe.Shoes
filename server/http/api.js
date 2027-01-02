@@ -23,6 +23,7 @@ const { http } = require('openvibe-contracts');
 const { asyncRouter } = require('./router');
 const { openapi } = require('./openapi');
 const productCatalog = require('../product-catalog');
+const { watchFailureNotice } = require('../upstreams');
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SORTS = new Set(['recent', 'drop', 'price', 'price_desc', 'popular', 'name']);
@@ -203,12 +204,13 @@ function createApi(ctx) {
             action: [{ kind: 'notification', category: 'service', priority: 'normal' }],
         };
         const out = await upstreams.createWatch(body, { token: req.principal.token });
+        const note = out.ok ? null : watchFailureNotice(out);
         const watch = await catalogue.createWatch({
             subject: req.principal.subject, kind: 'price', modelId: model.id, slug, size, condition, threshold,
             currency: 'USD', remoteId: out.ok && out.watch ? out.watch.id : null,
-            status: out.ok ? 'active' : 'not_connected', note: out.ok ? null : out.detail,
+            status: out.ok ? 'active' : 'not_connected', note,
         });
-        return res.status(201).json({ watch, remote: out.ok ? out.watch : null, note: out.ok ? null : out.detail });
+        return res.status(201).json({ watch, remote: out.ok ? out.watch : null, note });
     });
 
     r.post('/me/track', principal.requirePerson, async (req, res) => {
@@ -224,12 +226,13 @@ function createApi(ctx) {
             action: [{ kind: 'notification', category: 'service', priority: 'normal' }],
         };
         const out = await upstreams.createWatch(body, { token: req.principal.token });
+        const note = out.ok ? null : watchFailureNotice(out);
         const watch = await catalogue.createWatch({
             subject: req.principal.subject, kind: 'link', sourceUrl: checkedUrl.url,
             remoteId: out.ok && out.watch ? out.watch.id : null,
-            status: out.ok ? 'active' : 'not_connected', note: out.ok ? null : out.detail,
+            status: out.ok ? 'active' : 'not_connected', note,
         });
-        return res.status(201).json({ watch, remote: out.ok ? out.watch : null, note: out.ok ? null : out.detail });
+        return res.status(201).json({ watch, remote: out.ok ? out.watch : null, note });
     });
 
     r.get('/status', async (_req, res) => {

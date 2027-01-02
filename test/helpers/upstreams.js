@@ -156,6 +156,9 @@ async function startUpstreams() {
             let body = {};
             try { body = JSON.parse(raw || '{}'); } catch { body = {}; }
             state.watchRequests.push({ body, headers: { ...req.headers } });
+            // state.watchHook may answer instead (a refusal or a 503), as state.todayHook does for Today.
+            const hooked = state.watchHook ? await state.watchHook({ body }) : null;
+            if (hooked && hooked.status >= 400) return json(hooked.status, { error: 'watch.refused' });
             return json(201, { watch: { id: `wch_${String(state.watchRequests.length).padStart(26, '0')}`, ...body } });
         }
         if (p === '/api/v1/watches' && req.method === 'GET') return json(200, { watches: [] });
